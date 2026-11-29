@@ -319,6 +319,8 @@ function abrirTela(id) {
     atualizarLimitesTreinamento();
   }
   if (id === 'tela-mestre') {
+    secaoReferencia('overview');
+    atualizarResumoReferencia();
     atualizarPainelMestre();
   }
   window.scrollTo(0, 0);
@@ -341,6 +343,7 @@ $('voltar-area-mestre').onclick = () => abrirTela('tela-mestre');
 
 function voltarPainel() {
   atualizarCentralReferencia();
+  if(auth.currentUser)atualizarResumoReferencia();
   $('painel-principal').hidden = false;
 
   document.querySelectorAll('.app-pagina').forEach(tela => {
@@ -4589,6 +4592,26 @@ document.querySelectorAll('[data-ref-fichas]').forEach(b=>b.addEventListener('cl
 document.querySelectorAll('[data-ref-scroll]').forEach(b=>b.addEventListener('click',()=>document.querySelector('#tela-mestre .'+b.dataset.refScroll)?.scrollIntoView({behavior:'smooth'})));
 document.querySelectorAll('[data-ref-open]').forEach(b=>b.addEventListener('click',()=>{
  const d=$(b.dataset.refOpen);if(!d)return;
+ secaoReferencia('objectives');
  const wrap=$('mestre-controles-internos');if(wrap&&wrap.contains(d)){wrap.hidden=false;wrap.removeAttribute('aria-hidden');wrap.style.removeProperty('display');}
  d.open=true;d.scrollIntoView({behavior:'smooth'});
 }));
+
+function secaoReferencia(secao){
+ const mestre=$('tela-mestre');
+ const grupos={overview:['#cs-ref-overview','.master-overview'],combat:['.cs-combat-manager'],players:['.master-dossier-panel'],objectives:['#mestre-controles-internos']};
+ for(const [k,seletores] of Object.entries(grupos))for(const s of seletores){const n=mestre.querySelector(s);if(n)n.classList.toggle('cs-ref-hide',k!==secao);}
+ mestre.querySelectorAll('[data-ref-section]').forEach(b=>b.classList.toggle('cs-ref-active',b.dataset.refSection===secao));
+ if(secao==='objectives'){const w=$('mestre-controles-internos');w.hidden=false;w.style.removeProperty('display');w.removeAttribute('aria-hidden');$('mestre-objetivos').open=true;}
+}
+document.querySelectorAll('[data-ref-section]').forEach(b=>b.addEventListener('click',()=>secaoReferencia(b.dataset.refSection)));
+document.querySelectorAll('[data-ref-copy]').forEach(b=>b.addEventListener('click',async()=>{if(!campanhaCompartilhada.codigo){alert('Nenhuma campanha compartilhada conectada.');return;}try{await navigator.clipboard.writeText(campanhaCompartilhada.codigo);alert('Código de convite copiado.');}catch{prompt('Código de convite:',campanhaCompartilhada.codigo);}}));
+$('cs-ref-search').addEventListener('input',()=>{$('master-players-search').value=$('cs-ref-search').value;renderizarFichasJogadoresMestre();secaoReferencia('players');});
+function atualizarResumoReferencia(){
+ const campanha=carregar('campanha')[0];
+ $('cs-ref-description').textContent=campanha?.descricao||'O mestre ainda vai definir o objetivo desta investigação.';
+ const proxima=carregar('sessoes').filter(s=>s.data&&s.data>=new Date().toISOString().slice(0,10)).sort((a,b)=>String(a.data).localeCompare(String(b.data)))[0];
+ $('cs-ref-next').textContent=proxima?proxima.data+' · '+(proxima.titulo||'Sessão'):'Horário ainda não definido';
+ $('cs-ref-objective').textContent=campanha?.descricao||'Defina o objetivo da campanha.';
+}
+secaoReferencia('overview');
