@@ -340,6 +340,7 @@ function abrirMesaSessao(sessaoId) {
 $('voltar-area-mestre').onclick = () => abrirTela('tela-mestre');
 
 function voltarPainel() {
+  atualizarCentralReferencia();
   $('painel-principal').hidden = false;
 
   document.querySelectorAll('.app-pagina').forEach(tela => {
@@ -4575,3 +4576,19 @@ function instalarEvolucao(){
  b.onclick=()=>selecionarAba('evolucao');
 }
 instalarEvolucao();
+
+function atualizarCentralReferencia(){
+ if(!auth.currentUser)return;
+ const campanha=carregar('campanha')[0];
+ $('cs-ref-campaign').textContent=campanha?.titulo||(campanhaCompartilhada.codigo?'Campanha conectada':'Nenhuma campanha definida');
+ $('cs-ref-role').textContent=(campanhaCompartilhada.papel==='mestre'?'Mestre':campanhaCompartilhada.papel==='jogador'?'Jogador':'Mesa local')+' · Fichas compartilhadas: '+campanhaCompartilhada.fichas.length;
+}
+function relogioReferencia(){ $('cs-ref-clock').textContent=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date()); }
+relogioReferencia();setInterval(relogioReferencia,15000);
+document.querySelectorAll('[data-ref-fichas]').forEach(b=>b.addEventListener('click',()=>{$('aba-fichas-personagem').click();}));
+document.querySelectorAll('[data-ref-scroll]').forEach(b=>b.addEventListener('click',()=>document.querySelector('#tela-mestre .'+b.dataset.refScroll)?.scrollIntoView({behavior:'smooth'})));
+document.querySelectorAll('[data-ref-open]').forEach(b=>b.addEventListener('click',()=>{
+ const d=$(b.dataset.refOpen);if(!d)return;
+ const wrap=$('mestre-controles-internos');if(wrap&&wrap.contains(d)){wrap.hidden=false;wrap.removeAttribute('aria-hidden');wrap.style.removeProperty('display');}
+ d.open=true;d.scrollIntoView({behavior:'smooth'});
+}));
