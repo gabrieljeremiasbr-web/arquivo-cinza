@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Código Sombrio | Investigação</title>
-<link rel="stylesheet" href="style.css?v=20261106-24">
+<link rel="stylesheet" href="style.css?v=20261128-ref">
 <link rel="icon" type="image/png" href="imagem/logo.png">
 <meta name="description" content="Código Sombrio: central de investigação para RPG com fichas, casos, dados e área do mestre.">
 </head>
@@ -82,10 +82,11 @@
         <h2>CENTRAL DE INVESTIGAÇÃO</h2>
         <p id="welcome-message">Selecione uma área para começar.</p>
       </div>
-      <div class="dashboard-heading">
+      <div class="cs-ref-card"><span class="eyebrow">CAMPANHA ATIVA</span><h3 id="cs-ref-campaign">Sua campanha</h3><p id="cs-ref-role">Central de investigação</p><button class="primary cs-ref-wide" data-tela="tela-mestre">Abrir campanha</button><details><summary>Mais opções da campanha</summary><div class="cs-ref-actions"><button class="outline" data-tela="tela-personagens">Ver fichas compartilhadas</button><button class="outline" data-tela="tela-casos">Casos e pistas</button></div></details></div>
+<div class="cs-ref-card"><span class="eyebrow">PERSONAGENS DA MESA</span><h3>Fichas e investigadores</h3><p>Consulte as fichas da sua campanha.</p><button class="primary cs-ref-wide" data-tela="tela-personagens">Criar nova ficha</button><div class="cs-ref-actions"><button class="outline" data-tela="tela-personagens" data-ref-fichas>Todas as fichas</button></div></div><div class="dashboard-heading">
         <div>
           <span class="eyebrow">PAINEL DO INVESTIGADOR</span>
-          <h3>ÁREAS DO ARQUIVO</h3>
+          <h3>Ferramentas de jogo</h3>
         </div>
         <p class="muted">Escolha uma seção para continuar sua investigação.</p>
       </div>
@@ -940,7 +941,8 @@
         </button>
       </nav>
 
-      <div class="master-overview" aria-label="Resumo da campanha"><div class="master-overview-stat"><span>INVESTIGADORES</span><strong id="mestre-total-pjs">0</strong></div><div class="master-overview-stat"><span>NPCs</span><strong id="mestre-total-npcs">0</strong></div><div class="master-overview-stat"><span>CASOS</span><strong id="mestre-total-casos">0</strong></div><div class="master-overview-stat"><span>OBJETIVOS</span><strong id="mestre-total-objetivos">0</strong></div></div>
+      <div class="cs-ref-card cs-ref-clock"><span class="eyebrow">HORÁRIO AGORA</span><h3 id="cs-ref-clock">--:--</h3><p>America/Sao_Paulo</p><button class="outline" data-ref-open="mestre-configuracao">Configuração da campanha</button></div>
+<div class="cs-ref-master-tabs"><button class="outline" data-ref-open="mestre-configuracao">Sessão e campanha</button><button class="outline" data-tela="tela-anotacoes">Caderno do mestre</button><button class="outline" data-tela="tela-casos">Investigação</button><button class="outline" data-ref-scroll="cs-combat-manager">Combate</button><button class="outline" data-ref-scroll="master-dossier-panel">Jogadores e evolução</button><button class="outline" data-ref-open="mestre-objetivos">Objetivos</button></div><h3 class="cs-ref-section-title">Preparar e conduzir a sessão</h3><div class="master-overview" aria-label="Resumo da campanha"><div class="master-overview-stat"><span>INVESTIGADORES</span><strong id="mestre-total-pjs">0</strong></div><div class="master-overview-stat"><span>NPCs</span><strong id="mestre-total-npcs">0</strong></div><div class="master-overview-stat"><span>CASOS</span><strong id="mestre-total-casos">0</strong></div><div class="master-overview-stat"><span>OBJETIVOS</span><strong id="mestre-total-objetivos">0</strong></div></div>
       <section class="cs-combat-manager" aria-labelledby="cs-cm-title">
         <header class="cs-cm-header">
           <div class="cs-cm-brand"><span class="eyebrow">ARQUIVO DE INVESTIGADORES · ACESSO DO MESTRE</span><h3 id="cs-cm-title"><span aria-hidden="true">⚔</span> GERENCIADOR DE COMBATE</h3><p>Controle a iniciativa, os combatentes e o andamento da cena.</p></div>
@@ -1048,7 +1050,7 @@
   <footer>◈ CÓDIGO SOMBRIO · SISTEMA DE INVESTIGAÇÃO</footer>
 </div>
 
-<script type="module" src="script.js?v=20261128-evolucao"></script>
+<script type="module" src="script.js?v=20261128-ref"></script>
 <script src="ambiente.js"></script>
 </body>
 </html>
