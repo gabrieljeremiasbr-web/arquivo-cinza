@@ -5977,3 +5977,26 @@ footer {
 #tela-mestre .master-dossier-panel,#tela-mestre .cs-combat-manager,#aba-evolucao{background:#191318;border:1px solid #593342;border-radius:12px}
 #aba-evolucao button{white-space:normal;min-height:44px}
 @media(max-width:700px){#painel-principal .menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#painel-principal .menu-card{padding:10px;min-width:0;gap:8px}#painel-principal .menu-card strong{font-size:16px;overflow-wrap:anywhere}#painel-principal .menu-card small{font-size:12px;line-height:1.4}#painel-principal .menu-arrow{display:none}#painel-principal .menu-icon{width:34px;height:34px;min-width:34px}#tela-mestre .cs-ref-master-tabs,#tela-mestre .master-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#painel-principal .cs-ref-card,#tela-mestre .cs-ref-card{padding:15px}}
+
+/* Segunda revisão: proporções da referência */
+.cs-ref-hide{display:none!important}
+#tela-mestre>.master-nav{display:none}
+#painel-principal .cs-ref-card h3{font-size:20px;letter-spacing:0;text-transform:none}
+#painel-principal .cs-ref-card p{font-size:16px}
+.cs-ref-card hr{border:0;border-top:1px solid #653443;margin:28px 0 16px}
+.cs-ref-person{display:flex;align-items:flex-start;gap:12px}
+.cs-ref-symbol{display:grid;place-items:center;background:#2d1923;border-radius:10px;width:56px;height:64px;flex:none;font-size:30px}
+.cs-ref-pair>*{flex:1 1 0;white-space:normal}
+.cs-ref-view{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#191318;border:1px solid #4b303c;border-radius:12px;padding:5px}
+.cs-ref-view button{min-height:44px;white-space:normal}
+.cs-ref-status{color:#e7c1cf;padding:10px 0}
+#tela-mestre .cs-ref-clock{display:grid;grid-template-columns:1fr 1.8fr;gap:12px;align-items:center}
+#cs-ref-clock{font-size:32px;font-weight:400}
+#cs-ref-next{font-size:17px;letter-spacing:0;text-transform:none}
+.cs-ref-clock button{grid-column:1/-1}
+.cs-ref-search{background:#171216;border:1px solid #49313b;border-radius:10px;padding:12px;display:grid;gap:8px;color:#cbb0bb}
+.cs-ref-search input{display:block;width:100%;margin-top:8px;background:#111;border:1px solid #543740;border-radius:8px;padding:14px;color:#eee}
+#tela-mestre .cs-ref-master-tabs button{font:400 14px/1.4 system-ui,sans-serif;padding:14px 6px;background:transparent;border:0;color:#bfb0b6}
+#tela-mestre .cs-ref-master-tabs button.cs-ref-active{background:#25171d;border-bottom:2px solid #ed526d;color:#ff9cab}
+#tela-mestre .master-overview-stat{padding:22px 14px;text-align:left}
+@media(max-width:700px){#painel-principal,#tela-mestre{width:100%;max-width:none;padding:0 12px;box-sizing:border-box}#painel-principal .dashboard-heading .eyebrow,#painel-principal .dashboard-heading .muted{display:none}#painel-principal .dashboard-heading h3{font:700 20px system-ui,sans-serif;text-transform:none}#painel-principal .menu-card{min-height:80px}#tela-mestre .master-overview{display:grid;grid-template-columns:1fr 1fr}#tela-mestre .cs-ref-master-tabs{grid-template-columns:1fr 1fr}#tela-mestre .master-hero{padding:14px}#tela-mestre .master-hero h2{font-size:22px}}
