@@ -5953,3 +5953,27 @@ footer {
 @media(max-width:1120px){#tela-mestre .cs-cm-layout{grid-template-columns:minmax(210px,.9fr) minmax(0,1.3fr)}#tela-mestre .cs-cm-sidebar{grid-column:1/-1;min-height:0}#tela-mestre .cs-cm-sidebar .cs-cm-quick-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){#tela-mestre .master-players-heading,#tela-mestre .cs-cm-header{align-items:stretch;flex-direction:column}#tela-mestre .master-dossier-head-actions,#tela-mestre .cs-cm-header-actions{justify-content:flex-start;width:100%}#tela-mestre .master-dossier-layout{grid-template-columns:minmax(0,1fr)}#tela-mestre .master-dossier-sidebar{border-right:0;border-bottom:1px solid #713044}#tela-mestre .cs-cm-layout{grid-template-columns:minmax(0,1fr)}#tela-mestre .cs-cm-sidebar{grid-column:auto}#tela-mestre .cs-cm-sidebar .cs-cm-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}#tela-mestre .cs-cm-column{min-height:0}#tela-mestre .cs-cm-dossier:has(>.cs-cm-empty){min-height:190px}}
 @media(max-width:480px){#tela-mestre .master-players-heading,#tela-mestre .cs-cm-header{padding:16px}#tela-mestre .master-dossier-head-actions button,#tela-mestre .cs-cm-header-actions button{flex:1 1 145px}#tela-mestre .cs-cm-sidebar .cs-cm-quick-actions{grid-template-columns:1fr}#tela-mestre .cs-cm-layout{padding:10px}#tela-mestre .cs-cm-log-box{margin:0 10px 10px}}
+
+/* Central visual — referência mobile */
+#painel-principal .cs-ref-card,#tela-mestre .cs-ref-card{background:linear-gradient(145deg,#2c1720,#191318 75%);border:1px solid #653443;border-radius:14px;padding:20px;margin:12px 0;color:#f0e2dc;box-shadow:none}
+.cs-ref-card h3{font:700 22px/1.3 system-ui,sans-serif;margin:12px 0 8px;color:#f0e2dc}
+.cs-ref-card p{color:#cbb0bb;line-height:1.65;margin:8px 0 18px}
+.cs-ref-card .eyebrow{color:#ed899c;letter-spacing:.22em}
+.cs-ref-card summary{cursor:pointer;color:#d5b6c3;padding:14px 0}
+.cs-ref-wide{width:100%;min-height:48px}
+.cs-ref-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#painel-principal .primary,#tela-mestre .cs-ref-card .primary{background:linear-gradient(#a31d30,#68101d);border:1px solid #ff4559;color:#fff;border-radius:6px}
+#painel-principal .outline,#tela-mestre .cs-ref-card .outline{background:#30151d;border:1px solid #c7384e;color:#f8e7e9;border-radius:6px;min-height:42px}
+#painel-principal .menu-card{background:#25151d;border:1px solid #673343;border-radius:10px;min-height:82px;box-shadow:none}
+#painel-principal .menu-card strong{font-family:Georgia,serif;color:#f0e2dc;text-transform:none}
+#painel-principal .menu-card small{color:#c3a6b2}
+#painel-principal .menu-icon{background:#431e2e;color:#ff829c;border:1px solid #93405a;border-radius:12px}
+#tela-mestre .cs-ref-master-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0;border-bottom:1px solid #51313c;padding-bottom:12px}
+#tela-mestre .cs-ref-master-tabs button{background:#151215;color:#d9bbc5;border:0;border-radius:0;min-height:48px;white-space:normal}
+#tela-mestre .cs-ref-master-tabs button:hover,#tela-mestre .cs-ref-master-tabs button:focus-visible{background:#30151d;border-bottom:2px solid #ed526d}
+#tela-mestre .cs-ref-section-title{border-left:3px solid #e77991;padding:12px;color:#f0e2dc;margin:22px 0}
+#tela-mestre .master-overview{background:#181217;border:1px solid #4a303b;border-radius:10px;box-shadow:none}
+#tela-mestre .master-overview-stat strong{color:#f18ba5}
+#tela-mestre .master-dossier-panel,#tela-mestre .cs-combat-manager,#aba-evolucao{background:#191318;border:1px solid #593342;border-radius:12px}
+#aba-evolucao button{white-space:normal;min-height:44px}
+@media(max-width:700px){#painel-principal .menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#painel-principal .menu-card{padding:10px;min-width:0;gap:8px}#painel-principal .menu-card strong{font-size:16px;overflow-wrap:anywhere}#painel-principal .menu-card small{font-size:12px;line-height:1.4}#painel-principal .menu-arrow{display:none}#painel-principal .menu-icon{width:34px;height:34px;min-width:34px}#tela-mestre .cs-ref-master-tabs,#tela-mestre .master-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#painel-principal .cs-ref-card,#tela-mestre .cs-ref-card{padding:15px}}
