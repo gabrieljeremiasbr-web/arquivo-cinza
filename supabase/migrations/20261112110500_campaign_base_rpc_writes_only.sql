@@ -1,0 +1,1 @@
+revoke insert,update,delete on public.campaign_base,public.campaign_base_catalog,public.campaign_base_rooms,public.campaign_base_requests,public.campaign_base_ledger from anon,authenticated; revoke all on public.campaign_base,public.campaign_base_catalog,public.campaign_base_rooms,public.campaign_base_requests,public.campaign_base_ledger from anon;

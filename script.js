@@ -1,45 +1,43 @@
+import { iniciarProgressao, valoresComPP } from './progressao.js?v=1';
+import { iniciarFerramentasCombate, calcularAcerto, calcularDano } from './player-combat-tools.js?v=7';
+let ferramentasCombate;
 
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
 
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  sendPasswordResetEmail,
-  updateProfile,
-  onAuthStateChanged,
-  signOut
-} from 'https://www.gstatic.com/firebasejs/12.5.0/firebase-auth.js';
+const supabase = createClient(
+  'https://edlupeziirkyrmttmdyz.supabase.co',
+  'sb_publishable_FpZCuYnRwzSZRqhxJNpq0g_IqQg2Lk_',
+  {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    realtime: { params: { eventsPerSecond: 10 } }
+  }
+);
+const auth = { currentUser: null };
 
-import {
-  getFirestore,
-  collection,
-  doc,
-  getDoc,
-  onSnapshot,
-  query,
-  setDoc,
-  deleteDoc,
-  where,
-  writeBatch
-} from 'https://www.gstatic.com/firebasejs/12.5.0/firebase-firestore.js';
+function normalizarUsuarioSupabase(usuario) {
+  if (!usuario) return null;
+  return {
+    ...usuario,
+    uid: usuario.id,
+    displayName: usuario.user_metadata?.display_name || usuario.user_metadata?.full_name || ''
+  };
+}
 
-const firebaseConfig = {
-  apiKey: 'AIzaSyDhJQEZFxX9Re9172lgVqKo4OwWFCIp3fs',
-  authDomain: 'inve-eb546.firebaseapp.com',
-  projectId: 'inve-eb546',
-  storageBucket: 'inve-eb546.firebasestorage.app',
-  messagingSenderId: '1014956147760',
-  appId: '1:1014956147760:web:01e66111c8ccf26f9659f5',
-  measurementId: 'G-39RSTSN2WZ'
-};
-
-const appFirebase = initializeApp(firebaseConfig);
-const auth = getAuth(appFirebase);
-const db = getFirestore(appFirebase);
-auth.languageCode = 'pt-BR';
+function onAuthStateChanged(_auth, callback) {
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((evento, sessao) => {
+    const usuario = normalizarUsuarioSupabase(sessao?.user);
+    auth.currentUser = usuario;
+    queueMicrotask(() => callback(usuario, evento));
+  });
+  return () => subscription.unsubscribe();
+}
 
 const $ = id => document.getElementById(id);
+const chaveConvitePendente = 'arquivo-cinza-convite-pendente';
+const conviteDaUrl = new URLSearchParams(window.location.search).get('convite');
+if (conviteDaUrl && /^[a-f0-9]{16}$/i.test(conviteDaUrl)) {
+  localStorage.setItem(chaveConvitePendente, conviteDaUrl.toLowerCase());
+}
 let personagemAberto = null;
 let personagemEditandoId = null;
 let resultadosIniciativa = null;
@@ -101,6 +99,28 @@ const periciasRPG = [
   ['Profissão', 'INT'], ['Reflexos', 'AGL'], ['Religião', 'PRE'],
   ['Sobrevivência', 'INT'], ['Tática', 'INT'], ['Tecnologia', 'INT'], ['Vontade', 'PRE']
 ];
+const progressao = iniciarProgressao({
+  supabase,
+  campanha: () => campanhaCompartilhada,
+  fichaAtual: () => personagemAberto,
+  catalogo: ficha => fichaUsaRegrasAntigas(ficha)
+    ? {atributos:atributosInfoLegado, pericias:periciasRPGLegado}
+    : {atributos:atributosInfo, pericias:periciasRPG},
+  atualizarFicha: async (codigo, fichaId) => {
+    const { data: linha, error } = await supabase.from('campaign_characters')
+      .select('id,data,tipo,owner_uid').eq('campaign_id', codigo).eq('id', fichaId).single();
+    if (error) throw error;
+    if (campanhaCompartilhada.codigo !== codigo) return;
+    campanhaCompartilhada.fichas = campanhaCompartilhada.fichas.map(ficha => ficha.id === fichaId
+      ? {...linha.data, id:linha.id, tipo:linha.tipo, ...(linha.owner_uid ? {ownerUid:linha.owner_uid} : {})}
+      : ficha);
+    guardarCacheFichas(codigo, campanhaCompartilhada.fichas);
+    mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
+    if (personagemAberto === fichaId && !$('tela-ficha').hidden) abrirFicha(fichaId);
+  }
+});
+
+// Vigor mantém a chave vig e os valores já salvos; interações sociais usam Presença.
 const atributosInfo = [
   ['agl', 'AGILIDADE', 'AGL'],
   ['for', 'FORÇA', 'FOR'],
@@ -194,20 +214,22 @@ function mostrarTela(nome) {
 }
 
 function mostrarFormulario(nome) {
-  ['login-form', 'register-form', 'recovery-form'].forEach(id => {
+  ['login-form', 'register-form', 'recovery-form', 'update-password-form'].forEach(id => {
     $(id).hidden = true;
   });
 
   const formularios = {
     login: 'login-form',
     cadastro: 'register-form',
-    recuperar: 'recovery-form'
+    recuperar: 'recovery-form',
+    novaSenha: 'update-password-form'
   };
 
   const titulos = {
     login: 'ACESSO RESTRITO',
     cadastro: 'CRIAR CONTA',
-    recuperar: 'RECUPERAR SENHA'
+    recuperar: 'RECUPERAR SENHA',
+    novaSenha: 'DEFINIR NOVA SENHA'
   };
 
   $(formularios[nome]).hidden = false;
@@ -217,15 +239,18 @@ function mostrarFormulario(nome) {
 
 function erroAuth(e) {
   const erros = {
-    'auth/email-already-in-use': 'E-mail já cadastrado.',
-    'auth/invalid-email': 'E-mail inválido.',
-    'auth/weak-password': 'Senha muito fraca.',
-    'auth/invalid-credential': 'E-mail ou senha incorretos.',
-    'auth/network-request-failed': 'Verifique a conexão.',
-    'auth/operation-not-allowed': 'Ative E-mail/Senha no Firebase.'
+    email_exists: 'Este e-mail já tem uma conta no Supabase.',
+    user_already_exists: 'Este e-mail já tem uma conta no Supabase.',
+    invalid_email: 'E-mail inválido.',
+    email_address_invalid: 'E-mail inválido.',
+    weak_password: 'A senha precisa ter pelo menos 6 caracteres.',
+    invalid_credentials: 'E-mail ou senha incorretos.',
+    email_not_confirmed: 'Confirme o e-mail antes de entrar.',
+    over_email_send_rate_limit: 'Muitas tentativas. Aguarde um pouco e tente novamente.',
+    fetch_error: 'Verifique sua conexão com a internet.'
   };
 
-  return erros[e.code] || 'Não foi possível concluir a operação.';
+  return erros[e.code] || e.message || 'Não foi possível concluir a operação.';
 }
 
 $('enter-button').onclick = () => {
@@ -253,20 +278,21 @@ $('register-form').onsubmit = async e => {
   e.preventDefault();
 
   try {
-    const resultado = await createUserWithEmailAndPassword(
-      auth,
-      $('register-email').value.trim(),
-      $('register-password').value
-    );
-
-    await updateProfile(resultado.user, {
-      displayName: $('register-name').value.trim()
+    const { data, error } = await supabase.auth.signUp({
+      email: $('register-email').value.trim(),
+      password: $('register-password').value,
+      options: {
+        data: { display_name: $('register-name').value.trim() },
+        emailRedirectTo: window.location.origin
+      }
     });
-
+    if (error) throw error;
+    if (!data.session) {
+      $('auth-message').textContent = 'Conta criada. Confirme o e-mail enviado para entrar no Código Sombrio.';
+      return;
+    }
     $('welcome-message').textContent =
-      `Bem-vindo, ${resultado.user.displayName || 'Investigador'}.`;
-
-    mostrarTela('app');
+      `Bem-vindo, ${data.user?.user_metadata?.display_name || 'Investigador'}.`;
   } catch (erro) {
     $('auth-message').textContent = erroAuth(erro);
   }
@@ -276,11 +302,11 @@ $('login-form').onsubmit = async e => {
   e.preventDefault();
 
   try {
-    await signInWithEmailAndPassword(
-      auth,
-      $('login-email').value.trim(),
-      $('login-password').value
-    );
+    const { error } = await supabase.auth.signInWithPassword({
+      email: $('login-email').value.trim(),
+      password: $('login-password').value
+    });
+    if (error) throw error;
   } catch (erro) {
     $('auth-message').textContent = erroAuth(erro);
   }
@@ -290,13 +316,31 @@ $('recovery-form').onsubmit = async e => {
   e.preventDefault();
 
   try {
-    await sendPasswordResetEmail(
-      auth,
-      $('recovery-email').value.trim()
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      $('recovery-email').value.trim(),
+      { redirectTo: window.location.origin }
     );
+    if (error) throw error;
 
     $('auth-message').textContent =
       'Se o e-mail estiver cadastrado, você receberá instruções.';
+  } catch (erro) {
+    $('auth-message').textContent = erroAuth(erro);
+  }
+};
+
+let aguardandoNovaSenha = false;
+$('update-password-form').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const { error } = await supabase.auth.updateUser({
+      password: $('update-password-value').value
+    });
+    if (error) throw error;
+    aguardandoNovaSenha = false;
+    $('update-password-form').reset();
+    mostrarTela('app');
+    alert('Senha atualizada. Você já está conectado ao Código Sombrio.');
   } catch (erro) {
     $('auth-message').textContent = erroAuth(erro);
   }
@@ -319,8 +363,6 @@ function abrirTela(id) {
     atualizarLimitesTreinamento();
   }
   if (id === 'tela-mestre') {
-    secaoReferencia('overview');
-    atualizarResumoReferencia();
     atualizarPainelMestre();
   }
   window.scrollTo(0, 0);
@@ -342,8 +384,8 @@ function abrirMesaSessao(sessaoId) {
 $('voltar-area-mestre').onclick = () => abrirTela('tela-mestre');
 
 function voltarPainel() {
-  atualizarCentralReferencia();
-  if(auth.currentUser)atualizarResumoReferencia();
+  renderizarPersonagemCentral();
+  void listarCampanhasDaConta();
   $('painel-principal').hidden = false;
 
   document.querySelectorAll('.app-pagina').forEach(tela => {
@@ -398,6 +440,7 @@ document.querySelectorAll('[data-master-action]').forEach(botao => {
       $('personagem-tipo').value = acao === 'npc' ? 'npc' : 'pj';
       $('form-personagem').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (acao === 'cases') {
+      $('case-editor').open = true;
       $('caso-titulo').focus({ preventScroll: true });
     } else if (acao === 'notes') {
       $('anotacao-texto').focus({ preventScroll: true });
@@ -553,26 +596,110 @@ function chave(tipo) {
   return `arquivo-cinza-${auth.currentUser.uid}-${tipo}`;
 }
 
+function migrarDadosLocaisFirebase(usuario) {
+  if (!usuario?.email) return;
+  const novoPrefixo = `arquivo-cinza-${usuario.uid}-`;
+  const marcador = novoPrefixo + 'migracao-local-firebase-concluida';
+  if (localStorage.getItem(marcador)) return;
+
+  let usuarioLegado = null;
+  for (const chaveAuth of Object.keys(localStorage).filter(chave => chave.startsWith('firebase:authUser:'))) {
+    try {
+      const salvo = JSON.parse(localStorage.getItem(chaveAuth) || 'null');
+      if (salvo?.uid && String(salvo.email || '').toLowerCase() === usuario.email.toLowerCase()) {
+        usuarioLegado = salvo;
+        break;
+      }
+    } catch {}
+  }
+  if (!usuarioLegado) return;
+
+  const prefixoLegado = `arquivo-cinza-${usuarioLegado.uid}-`;
+  for (const chaveAntiga of Object.keys(localStorage).filter(chave => chave.startsWith(prefixoLegado))) {
+    const nome = chaveAntiga.slice(prefixoLegado.length);
+    if (nome === 'campanha-compartilhada' || nome.startsWith('fichas-campanha-')) continue;
+    const chaveNova = novoPrefixo + nome;
+    if (localStorage.getItem(chaveNova) === null) {
+      localStorage.setItem(chaveNova, localStorage.getItem(chaveAntiga));
+    }
+  }
+  localStorage.setItem(marcador, 'true');
+}
+
+function lerListaSalva(chaveDados) {
+  const texto = localStorage.getItem(chaveDados);
+  if (texto === null) return null;
+  const dados = JSON.parse(texto);
+  if (!Array.isArray(dados)) throw Error('Formato de armazenamento inválido');
+  return dados;
+}
+
 function carregar(tipo) {
   try {
-    const dados = JSON.parse(
-      localStorage.getItem(chave(tipo)) || '[]'
-    );
-
-    return Array.isArray(dados) ? dados : [];
-  } catch {
+    const principal = lerListaSalva(chave(tipo));
+    if (principal !== null) return principal;
+    return tipo === 'personagens' ? (lerListaSalva(chave(tipo) + '-backup') || []) : [];
+  } catch (erro) {
+    console.warn('Falha ao ler registros; tentando cópia de segurança.', erro);
+    if (tipo === 'personagens') {
+      try { return lerListaSalva(chave(tipo) + '-backup') || []; } catch {}
+    }
     return [];
   }
 }
 
 function salvar(tipo, dados) {
   try {
-    localStorage.setItem(chave(tipo), JSON.stringify(dados));
+    const destino = chave(tipo);
+    const texto = JSON.stringify(dados);
+    // Preserva a última versão válida antes de substituir as fichas.
+    if (tipo === 'personagens') {
+      let anterior = null;
+      try { anterior = lerListaSalva(destino); } catch {}
+      if (anterior !== null) localStorage.setItem(destino + '-backup', JSON.stringify(anterior));
+    }
+    localStorage.setItem(destino, texto);
+    queueMicrotask(() => window.dispatchEvent(new Event('command-data-change')));
+    if (tipo === 'personagens' && localStorage.getItem(destino + '-backup') === null) {
+      try { localStorage.setItem(destino + '-backup', texto); } catch {}
+    }
     return true;
   } catch {
-    alert('Não foi possível salvar no navegador.');
+    alert('Não foi possível salvar no navegador. A ficha não foi confirmada. Exporte uma cópia de segurança e verifique o espaço disponível.');
     return false;
   }
+}
+
+function imagemFichaPermitida(src) {
+  return /^https?:\/\//i.test(src || '') || /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(src || '');
+}
+
+function renderizarPreviaImagemPersonagem() {
+  $('personagem-imagem-salvar').hidden = !personagemEditandoId;
+  const src=$('personagem-imagem').value.trim(),preview=$('personagem-imagem-preview'),img=$('personagem-imagem-preview-img');
+  if(!imagemFichaPermitida(src)){preview.hidden=true;img.removeAttribute('src');return;}
+  img.src=src;preview.hidden=false;
+  $('personagem-imagem-preview-title').textContent=src.startsWith('data:image/')?'Imagem pronta para a ficha':'Prévia do link';
+  $('personagem-imagem-status').textContent=src.startsWith('data:image/')?'A imagem será salva junto com a ficha.':'Imagem externa; confira se o link está acessível.';
+}
+
+async function prepararImagemPersonagem(file) {
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Escolha uma imagem JPG, PNG ou WebP.');
+  if(file.size>15*1024*1024)throw Error('A imagem precisa ter menos de 15 MB.');
+  const bitmap=await createImageBitmap(file),max=560,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.68));
+  if(!blob)throw Error('Não foi possível preparar a imagem.');
+  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Não foi possível ler a imagem.'));reader.readAsDataURL(blob);});
+  if(typeof dataUrl!=='string'||dataUrl.length>120000)throw Error('A imagem ainda ficou grande demais. Escolha uma versão menor.');
+  return dataUrl;
+}
+
+function chaveCacheFichas(codigo) { return chave('fichas-campanha-' + codigo); }
+function guardarCacheFichas(codigo, fichas) {
+  try { localStorage.setItem(chaveCacheFichas(codigo), JSON.stringify(campanhaCompartilhada.papel === 'jogador' ? fichas.filter(f => f.tipo === 'pj' && f.ownerUid === auth.currentUser?.uid) : fichas)); }
+  catch (erro) { console.warn('Não foi possível guardar a cópia local da campanha.', erro); }
 }
 
 function id() {
@@ -657,13 +784,16 @@ function renderizarGaleriaFichas() {
   fichas.forEach(ficha=>{
     const compartilhada=campanhaCompartilhada.fichas.some(f=>f.id===ficha.id);
     const local=carregar('personagens').some(f=>f.id===ficha.id);
-    const podeEditar=compartilhada ? campanhaCompartilhada.papel==='mestre' : local;
+    const podeEditar=compartilhada
+      ? campanhaCompartilhada.papel==='mestre' ||
+        (campanhaCompartilhada.papel==='jogador' && ficha.tipo==='pj' && ficha.ownerUid===auth.currentUser?.uid)
+      : local;
     const card=criar('article','player-archive-card');
     const cab=criar('div','player-archive-card-header');
     cab.append(criarRetratoMestre(ficha,'player-archive-portrait'));
     const info=criar('div','player-archive-card-info');
     info.append(
-      criar('span','player-archive-source',compartilhada?'◈ CAMPANHA':'◈ FICHA LOCAL'),
+      criar('span','player-archive-source',compartilhada?'Compartilhada com a campanha':'Só neste navegador'),
       criar('h4','',ficha.titulo || 'Investigador'),
       criar('p','',ficha.classe || 'Investigador')
     );
@@ -689,9 +819,29 @@ function renderizarGaleriaFichas() {
     }
     card.append(stats);
     const acoes=criar('div','player-archive-actions');
-    acoes.append(botao('VER FICHA COMPLETA',()=>abrirFicha(ficha.id),'primary'));
+    acoes.append(botao('Abrir ficha',()=>abrirFicha(ficha.id),'primary'));
     if(podeEditar){
       acoes.append(botao('EDITAR',()=>editarFichaCompartilhada(ficha),'outline'));
+    }
+    if(!compartilhada && local && campanhaCompartilhada.papel === 'jogador' && ficha.tipo !== 'npc'){
+      acoes.append(botao('ENVIAR À CAMPANHA', async ()=>{
+        if(!campanhaCompartilhada.codigo){
+          alert('Abra o link de convite do mestre antes de compartilhar sua ficha com a mesa.');
+          return;
+        }
+        const destino = campanhaCompartilhada.titulo || 'Campanha';
+        const final = campanhaCompartilhada.codigo.slice(-4);
+        if (!confirm(`Enviar a ficha “${ficha.titulo || 'Investigador'}” para “${destino}” (código final ${final})?`)) return;
+        try{
+          await salvarFichaCompartilhada({...ficha, tipo:'pj', ownerUid:auth.currentUser.uid});
+          renderizarGaleriaFichas();
+          alert('Ficha recebida pela campanha. Ela já aparece para o mestre.');
+        }catch(erro){
+          console.error('Não foi possível enviar a ficha à campanha.', erro);
+          const motivo = erro?.message ? ' Detalhe: ' + erro.message : ' Verifique sua conexão e tente novamente.';
+          alert('Não foi possível enviar a ficha.' + motivo);
+        }
+      },'outline'));
     }
     if(local && !compartilhada){
       acoes.append(botao('EXCLUIR',()=>{
@@ -712,6 +862,7 @@ $('jogadores-filtro').addEventListener('change',renderizarGaleriaFichas);
 $('jogadores-atualizar').addEventListener('click',renderizarGaleriaFichas);
 
 function mostrarRegistros(tipo, container) {
+  if (tipo === 'casos' && container === 'lista-casos') { renderizarCasos(); return; }
   if(tipo==='personagens' && container==='lista-personagens') {
     renderizarGaleriaFichas();
     return;
@@ -947,6 +1098,66 @@ function bonusMaximoTreinamento(nex = nexFormulario()) {
   return 5;
 }
 
+const HABILIDADES_ESPECIALIDADES = {
+  'Interrogador': [
+    'Pressão psicológica — Interrogatório. Uma vez por cena, antes de rolar, formule uma pergunta e descreva como usa sua presença e argumentação para pressionar um suspeito a responder. Receba +3 em um único teste de Presença, contra a dificuldade ou o teste oposto definido pelo mestre antes da rolagem. Em sucesso, o suspeito oferece uma resposta relevante que permita avançar a entrevista, dentro do que sabe e da situação; o mestre deve fornecer algo útil à cena, como uma informação verificável, uma nova versão ou uma evasiva que possa ser confrontada. A resposta pode ser incompleta ou falsa e deve ser conferida com evidências. Em falha, ele resiste e não há informação confiável. Não obriga confissões, não controla decisões e não garante a verdade. O bônus não acumula com bônus de outras habilidades no mesmo teste: use apenas o maior; o uso é gasto ao rolar, mesmo em falha. Não há custo em PE.',
+    'Contradição — Interrogatório. Uma vez por cena, escolha uma afirmação de um depoimento e apresente ao mestre uma informação, evidência ou versão já obtida para compará-la. Sem teste: se houver uma inconsistência verificável, o mestre confirma a contradição e esclarece quais fatos não combinam; se não houver, informa que os dados disponíveis não demonstram inconsistência. Não cria provas, não revela fatos desconhecidos e não comprova culpa ou mentira intencional. O uso é gasto após a resposta do mestre. Exige acesso ao depoimento e às informações usadas na comparação, sem custo em PE.'
+  ],
+  'Investigador Disfarçado': [
+    'Identidade falsa — Infiltração. Uma vez por missão, prepare uma identidade plausível de alguém que pertença ao ambiente investigado e declare ao mestre quem pretende representar. Com aparência, informações e recursos compatíveis, receba +3 no teste inicial de Enganação para sustentar a identidade, usando o atributo definido pelas regras da mesa, contra a dificuldade ou o teste oposto de quem fiscaliza o acesso. Esse bônus vale apenas para o primeiro contato desta tentativa, não para verificações posteriores. Em sucesso, sua identidade é aceita naquele contato; novas suspeitas ou provas podem exigir verificações normais. Em falha, o disfarce desperta suspeita e o uso é gasto. Não cria documentos, não garante acesso irrestrito nem permite imitar alguém sem informações suficientes. O mestre define os limites da missão; sair e voltar ao local não renova o uso. Não há custo em PE.',
+    'Leitura de suspeitos — Infiltração. Uma vez por cena, antes de rolar, escolha um depoimento que esteja ouvindo ou examinando e indique a contradição que pretende investigar. Receba +3 em um único teste de Percepção ou Intelecto, conforme a abordagem aceita pelo mestre: Percepção para notar sinais e divergências observáveis; Intelecto para comparar fatos, horários e versões. O mestre define a dificuldade antes da rolagem. Em sucesso, aponta uma contradição ou sinal relevante, se houver; em falha, não há conclusão segura. Não lê pensamentos, não comprova culpa e nervosismo não significa mentira. O bônus não acumula com bônus de outras habilidades no mesmo teste: use apenas o maior e o uso é gasto ao rolar, mesmo em falha. Não há custo em PE.'
+  ],
+  'Policial Tático': [
+    'Cobertura — Combate. Uma vez por combate, ao perceber um ataque contra um aliado próximo que você consiga proteger, declare a habilidade antes da rolagem do atacante. Como reação, conceda +2 na Defesa desse aliado contra esse ataque e os demais ataques até o início do seu próximo turno. A proteção termina antes se o aliado deixar de estar próximo ou se a posição impedir que você o proteja. O mestre confirma se a distância e a posição permitem a proteção. O uso é gasto ao declarar, mesmo que o ataque erre. Protege apenas o aliado escolhido, não concede o bônus a você e não acumula com outra Cobertura; use apenas o maior bônus de habilidade à Defesa. Não exige teste nem custa PE. O bônus é temporário: não altera a Defesa permanente da ficha.',
+    'Treinamento policial — Combate. Uma vez por combate, antes de rolar, receba +2 em um único teste de combate ou em uma tentativa de desarmar um suspeito. Declare o objetivo e use o atributo, a perícia, a ação e a dificuldade ou o teste oposto exigidos pelas regras da mesa. O bônus modifica apenas o teste escolhido, não o dano nem a Defesa; desarmar não é automático e exige condições adequadas. Não acumula com bônus de outras habilidades no mesmo teste: use apenas o maior. O uso é gasto ao rolar, mesmo em falha, e não custa PE. Fora de combate, o mestre pode permitir uma tentativa de desarme por cena nas mesmas condições.'
+  ],
+  'Médico Legista': [
+    'Causa da morte — Medicina. Após examinar um cadáver e os vestígios disponíveis, identifica possíveis causas e estima o momento da morte quando existem evidências suficientes. O mestre informa as conclusões sustentadas pelos indícios e a margem de incerteza; não é uma resposta exata ou garantida. Exige tempo e instrumentos adequados ao exame, definidos pelo mestre. Se faltarem evidências, o resultado é inconclusivo; novos exames exigem novos indícios ou melhores condições. Não pode ser usada durante combate e não há custo em PE.',
+    'Atendimento emergencial — Medicina. Uma vez por cena, escolha um aliado ferido ao seu alcance. Com material médico adequado e pelo menos um minuto sem interrupções para atendê-lo, role 1d6 e recupere essa quantidade de PV do aliado, até o máximo de PV da ficha. Não exige teste. O uso é gasto ao concluir o atendimento; registre a cura na ficha do aliado. Não pode ser usada durante combate, não revive personagens mortos nem remove condições, doenças ou ferimentos permanentes. Não há custo em PE. Trocar de paciente não renova o uso nesta cena. Cada aliado só pode receber um Atendimento emergencial por cena, mesmo que haja vários médicos no grupo; outros meios de cura seguem suas próprias regras.'
+  ],
+  'Analista Forense': [
+    'Olhar Forense — Investigação. Uma vez por cena, examine uma evidência física já encontrada e faça um teste de Intelecto contra DT 15. Se o resultado for 15 ou mais, o mestre revela um detalhe técnico importante e sua possível interpretação, como a direção de um impacto, a natureza de um resíduo ou a compatibilidade entre dois vestígios. Seu foco é interpretar o vestígio, não encontrar uma nova pista no local. Em falha, a análise é inconclusiva e o uso é gasto. Exige cerca de um minuto de exame sem interrupção e ferramentas adequadas; não pode ser usada durante combate nem substituir exame laboratorial indisponível. Não cria evidências, não identifica automaticamente o culpado e não há custo em PE.',
+    'Análise de Vestígios — Perícia técnica (passiva). Receba +3 em testes de Intelecto para examinar sangue, impressões digitais, fibras, resíduos ou outros vestígios físicos. Declare o procedimento antes da rolagem; o mestre define a dificuldade e os instrumentos ou o tempo necessários. O bônus vale somente para o exame dos vestígios, não para qualquer teste de Intelecto, e não acumula consigo mesmo. Não concede treinamento em perícias nem substitui equipamento ou laboratório necessário. Não há custo em PE. Repetir um exame inconclusivo exige novas evidências ou mudança nas condições, a critério do mestre.'
+  ],
+  'Perito Criminal': [
+    'Olho clínico — Investigação. Uma vez por cena, após examinar uma área acessível da cena do crime, declare ao mestre o que está procurando. Sem teste: o mestre revela uma pista adicional relevante que poderia passar despercebida, caso exista; se não houver, informa que não há outro vestígio ali. Não cria evidências, não revela locais inacessíveis nem identifica automaticamente o culpado. Exige cerca de um minuto de observação sem interrupção; não pode ser usada durante combate. O uso é gasto após a resposta do mestre.',
+    'Análise forense — Investigação. Uma vez por cena, antes de rolar, escolha uma evidência disponível e explique como pretende examiná-la. Receba +3 em um único teste de Intelecto para localizar, registrar ou coletar evidências na cena do crime, com dificuldade definida pelo mestre antes da rolagem. Seu foco é preservar o contexto da cena e obter material utilizável, deixando a interpretação técnica aprofundada dos vestígios para o Analista Forense. Em sucesso, obtenha um registro ou uma coleta compatível com a evidência; em falha, o exame é inconclusivo. Exige tempo e ferramentas adequados ao procedimento, definidos pelo mestre; não substitui exames laboratoriais indisponíveis. Não acumula com bônus de outras habilidades no mesmo teste: use apenas o maior e o uso é gasto ao rolar, mesmo em falha. Não há custo em PE.'
+  ],
+  'Analista Criminal': [
+    'Conexão de pistas — Dedução. Uma vez por cena, após examinar duas evidências já encontradas, indique ambas ao mestre e pergunte como podem estar relacionadas. Sem teste: o mestre fornece uma ligação verdadeira e útil, ou informa que não há relação aparente. A habilidade não revela pistas ainda não descobertas nem resolve o caso inteiro. Fora de combate; durante combate, exige uma ação padrão. O uso é gasto após a resposta.',
+    'Perfil criminal — Dedução. Uma vez por cena, após analisar uma evidência ou um comportamento observado, declare qual padrão ou motivação pretende deduzir. Receba +3 em um único teste de Intelecto, com dificuldade definida pelo mestre antes da rolagem. Em sucesso, obtenha uma hipótese fundamentada nas evidências; em falha, os dados são insuficientes. Não revela pensamentos nem garante a identidade do culpado. Não acumula com bônus de outras habilidades no mesmo teste: use apenas o maior e o uso é gasto ao rolar, mesmo em falha. Fora de combate; durante combate, exige uma ação padrão.'
+  ]
+};
+function habilidadesDaEspecialidade(classe) {
+  const normalizar = valor => String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const nome = Object.keys(HABILIDADES_ESPECIALIDADES).find(nome => normalizar(nome) === normalizar(classe));
+  return nome ? [...HABILIDADES_ESPECIALIDADES[nome]] : null;
+}
+function habilidadesDaFicha(ficha) {
+  // Também contempla fichas criadas antes do preenchimento automático.
+  const automaticas = habilidadesDaEspecialidade(ficha.classe);
+  const base = automaticas || (Array.isArray(ficha.habilidades) ? ficha.habilidades
+    : typeof ficha.habilidades === 'string' ? ficha.habilidades.split(/\r?\n/).filter(Boolean) : []);
+  const aprovadas = Array.isArray(ficha.progression?.abilities) ? ficha.progression.abilities : [];
+  return [...new Set([...base, ...aprovadas])];
+}
+function atualizarHabilidadesEspecialidade() {
+  const habilidades = habilidadesDaEspecialidade(classeSelecionada());
+  const campo = $('personagem-habilidades');
+  if (habilidades) {
+    if (!campo.readOnly) campo.dataset.habilidadesManuais = campo.value;
+    campo.value = habilidades.join('\n');
+    campo.readOnly = true;
+  } else if (campo.readOnly) {
+    campo.readOnly = false;
+    campo.value = campo.dataset.habilidadesManuais || '';
+    delete campo.dataset.habilidadesManuais;
+  }
+  $('habilidades-especialidade-regra').textContent = habilidades
+    ? classeSelecionada() + ': recebe somente estas duas habilidades, sem conceder ou alterar perícias. Consulte o limite de uso na descrição de cada habilidade. Cena é uma situação contínua definida pelo mestre; trocar de sala não renova os usos. Não há custo em PE. Use apenas com evidências obtidas em jogo.'
+    : 'Habilidades personalizadas: uma por linha. Esta especialidade ainda não tem um par de habilidades automáticas cadastrado.';
+}
+
 function atualizarCampoClassePersonalizada() {
   const personalizada = $('personagem-classe').value === '__outra__';
   const campo = $('personagem-classe-personalizada');
@@ -957,6 +1168,7 @@ function atualizarCampoClassePersonalizada() {
 
 $('personagem-classe').addEventListener('change', () => {
   atualizarCampoClassePersonalizada();
+  atualizarHabilidadesEspecialidade();
   calcularRecursosPersonagem();
   if ($('personagem-classe').value === '__outra__') {
     $('personagem-classe-personalizada').focus();
@@ -1022,6 +1234,7 @@ $('form-personagem').onsubmit = async e => {
   ) || carregar('personagens').find(
     item => item.id === personagemEditandoId
   );
+  const fichaBase = fichaExistente && valoresComPP(fichaExistente, -1);
   const bonusMaximo = bonusMaximoTreinamento(nex);
   const pericias = Object.fromEntries(
     periciasRPG.map(([nome], indice) => [
@@ -1032,7 +1245,7 @@ $('form-personagem').onsubmit = async e => {
 
   const aumentouAcimaDoNex = periciasRPG.some(([nome]) =>
     pericias[nome] > bonusMaximo &&
-    pericias[nome] > Number(fichaExistente?.pericias?.[nome] || 0)
+    pericias[nome] > Number(fichaBase?.pericias?.[nome] || 0)
   );
   if (aumentouAcimaDoNex) {
     alert('Seu NEX individual (' + nex + '%) permite, no máximo, treinamento +' + bonusMaximo + '.');
@@ -1083,10 +1296,8 @@ $('form-personagem').onsubmit = async e => {
   const nome = $('personagem-nome').value.trim();
   const classe = classeSelecionada();
   const historia = $('personagem-historia').value.trim();
-  const habilidades = $('personagem-habilidades').value
-    .split(/\r?\n/)
-    .map(habilidade => habilidade.trim())
-    .filter(Boolean);
+  const habilidades = habilidadesDaEspecialidade(classe)
+    || $('personagem-habilidades').value.split(/\r?\n/).map(h => h.trim()).filter(Boolean);
   const imagem = $('personagem-imagem').value.trim();
   const tipo = $('personagem-tipo').value;
 
@@ -1110,22 +1321,26 @@ $('form-personagem').onsubmit = async e => {
     pe,
     san,
     defesa,
-    pvAtual: Math.min(Number(fichaExistente?.pvAtual ?? pv), pv),
-    peAtual: Math.min(Number(fichaExistente?.peAtual ?? pe), pe),
-    sanAtual: Math.min(Number(fichaExistente?.sanAtual ?? san), san),
+    pvAtual: Math.min(Number(fichaExistente?.pvAtual ?? pv), pv + (fichaExistente?.progression?.bonuses?.pv || 0)),
+    peAtual: Math.min(Number(fichaExistente?.peAtual ?? pe), pe + (fichaExistente?.progression?.bonuses?.pe || 0)),
+    sanAtual: Math.min(Number(fichaExistente?.sanAtual ?? san), san + (fichaExistente?.progression?.bonuses?.san || 0)),
     relacao: Math.max(0, Number(fichaExistente?.relacao) || 0),
     ataques: fichaExistente?.ataques || [],
     inventario: fichaExistente?.inventario || [],
-    evolucao: fichaExistente?.evolucao || {pp:0,historico:[],usos:{}},
-    tipo
+    combateHabilidadesUsadas: fichaExistente?.combateHabilidadesUsadas || [],
+    ...((tipo === "pj" || campanhaCompartilhada.papel === "jogador" || fichaExistente?.regraCarga === "unidades-forca") ? { regraCarga: "unidades-forca" } : {}),
+    tipo: campanhaCompartilhada.papel === 'jogador' ? 'pj' : tipo,
+    ...(campanhaCompartilhada.papel === 'jogador'
+      ? { ownerUid: auth.currentUser.uid }
+      : fichaExistente?.ownerUid ? { ownerUid: fichaExistente.ownerUid } : {})
   };
 
-  if (campanhaCompartilhada.papel === 'mestre') {
+  if (campanhaCompartilhada.codigo && ['mestre', 'jogador'].includes(campanhaCompartilhada.papel)) {
     try {
-      await salvarFichaCompartilhada(personagem);
+      await salvarFichaCompartilhada(valoresComPP(personagem, 1, fichaExistente?.progression));
     } catch (erro) {
       console.error('Não foi possível salvar a ficha compartilhada.', erro);
-      alert('Não foi possível salvar a ficha na campanha. Verifique a conexão e as regras do Firestore.');
+      alert('Não foi possível salvar a ficha. Verifique a conexão com o Supabase.');
       return;
     }
   } else {
@@ -1143,6 +1358,7 @@ $('form-personagem').onsubmit = async e => {
   $('form-personagem').reset();
   atualizarCampoClassePersonalizada();
   personagemEditandoId = null;
+  $('personagem-imagem-salvar').hidden = true;
   $('form-personagem').querySelector('[type="submit"]').textContent =
     '+  CRIAR PERSONAGEM';
   $('cancelar-edicao-personagem').hidden = true;
@@ -1155,6 +1371,7 @@ $('cancelar-edicao-personagem').onclick = () => {
   $('form-personagem').reset();
   atualizarCampoClassePersonalizada();
   personagemEditandoId = null;
+  $('personagem-imagem-salvar').hidden = true;
   $('form-personagem').querySelector('[type="submit"]').textContent =
     '+  CRIAR PERSONAGEM';
   $('cancelar-edicao-personagem').hidden = true;
@@ -1168,12 +1385,12 @@ $('cancelar-edicao-personagem').onclick = () => {
 
 let rolagemFichaAtiva = false;
 
-function atributoFichaPorSigla(sigla) {
+function atributoFichaPorSigla(sigla, personagem) {
   return {
     AGL: 'agl',
     FOR: 'for',
     INT: 'int',
-    CAR: 'car',
+    CAR: fichaUsaRegrasAntigas(personagem) ? 'car' : 'vig',
     PEC: 'pec',
     PRE: 'pre',
     VIG: 'vig'
@@ -1220,11 +1437,14 @@ async function rolarTesteFicha(atributo, bonusTreinamento = 0, pericia = '') {
   }, 0);
   const dadoEscolhido = resultados[indiceEscolhido];
   const total = dadoEscolhido + bonusTreinamento;
+  $('ficha-resultado-painel').open = true;
   const saida = $('ficha-resultado-dados');
   const botoes = document.querySelectorAll(
     '#ficha-atributos .attribute-die, #ficha-pericias .skill-row'
   );
   const descricao = pericia || atributo.nome;
+  const fichaRolagem = personagemAberto;
+  const codigoRolagem = campanhaCompartilhada.codigo;
 
   rolagemFichaAtiva = true;
   botoes.forEach(botao => { botao.disabled = true; });
@@ -1256,11 +1476,26 @@ async function rolarTesteFicha(atributo, bonusTreinamento = 0, pericia = '') {
     (pericia ? ` + treino ${bonusTreinamento}` : '');
   totalResultado.textContent = String(total);
   saida.classList.add('has-result');
+  if (pericia && codigoRolagem && campanhaCompartilhada.codigo === codigoRolagem &&
+      campanhaCompartilhada.fichas.some(ficha => ficha.id === fichaRolagem)) {
+    const registrar = document.createElement('button');
+    registrar.type = 'button';
+    registrar.className = 'outline';
+    registrar.textContent = 'Registrar uso para evolução';
+    registrar.onclick = () => {
+      if (campanhaCompartilhada.codigo !== codigoRolagem || personagemAberto !== fichaRolagem) return;
+      progressao.prepararUso(fichaRolagem, pericia, total);
+      selecionarAba('progressao');
+      $('aba-tab-progressao').focus();
+    };
+    saida.append(registrar);
+  }
   botoes.forEach(botao => { botao.disabled = false; });
   rolagemFichaAtiva = false;
 }
 
 function desenharAtributos3D(atributos = {}, fichaLegada = false) {
+  $('ficha-resultado-painel').open = !matchMedia('(max-width: 650px)').matches;
   const area = document.getElementById('ficha-atributos');
 
   if (!area) return;
@@ -1403,10 +1638,12 @@ document.querySelectorAll('#tela-ficha [data-ficha-recurso]').forEach(bot => {
 });
 
 function abrirFicha(idFicha) {
+  $('sheet-roster').classList.remove('mobile-roster-open');
+  $('sheet-mobile-roster-toggle').setAttribute('aria-expanded', 'false');
   const abaAnterior = !$('tela-ficha').hidden && personagemAberto === idFicha
     ? document.querySelector('#tela-ficha .sheet-tab.active')?.dataset.aba || 'resumo'
     : 'resumo';
-  const abaDeRetorno = ['resumo','combate','inventario','perfil','evolucao'].includes(abaAnterior)
+  const abaDeRetorno = ['resumo','combate','inventario','perfil','progressao'].includes(abaAnterior)
     ? abaAnterior : 'resumo';
   const telaAnterior = document.querySelector('.app-pagina:not([hidden])');
   if (telaAnterior && telaAnterior.id !== 'tela-ficha') telaAnteriorFicha = telaAnterior.id;
@@ -1421,9 +1658,10 @@ function abrirFicha(idFicha) {
     carregar('personagens').find(item => item.id === idFicha);
 
   if (!personagem) return;
-  const somenteLeitura =
-    campanhaCompartilhada.fichas.some(item => item.id === idFicha) &&
-    campanhaCompartilhada.papel !== 'mestre';
+  const fichaCompartilhada = campanhaCompartilhada.fichas.find(item => item.id === idFicha);
+  const somenteLeitura = Boolean(fichaCompartilhada) &&
+    campanhaCompartilhada.papel !== 'mestre' &&
+    !(campanhaCompartilhada.papel === 'jogador' && fichaCompartilhada.tipo === 'pj' && fichaCompartilhada.ownerUid === auth.currentUser?.uid);
   if ($('ficha-nex-atual')) {
     $('ficha-nex-atual').textContent = personagem.classeBase === 'sobrevivente'
       ? `0% · estágio ${personagem.estagio || 1}`
@@ -1455,7 +1693,7 @@ function abrirFicha(idFicha) {
 
   if (
     personagem.imagem &&
-    /^https?:\/\//i.test(personagem.imagem)
+    imagemFichaPermitida(personagem.imagem)
   ) {
     const imagem = document.createElement('img');
 
@@ -1523,6 +1761,7 @@ function abrirFicha(idFicha) {
     grupo.append(topo, subtitulo);
     rolarPericia.append(grupo);
 
+    const bonusPP = personagem.progression?.bonuses?.['pericia:' + nome] || 0;
     let valorTreinamento = Number(personagem.pericias?.[nome]) || 0;
     const bonus = document.createElement('span');
     bonus.className = 'skill-bonus';
@@ -1544,25 +1783,26 @@ function abrirFicha(idFicha) {
     diminuir.className = 'skill-point-button';
     diminuir.textContent = '−';
     diminuir.setAttribute('aria-label', `Remover 5 pontos de ${nome}`);
-    diminuir.disabled = somenteLeitura || valorTreinamento <= 0;
+    diminuir.disabled = somenteLeitura || valorTreinamento <= bonusPP;
 
     const aumentar = document.createElement('button');
     aumentar.type = 'button';
     aumentar.className = 'skill-point-button';
     aumentar.textContent = '+';
     aumentar.setAttribute('aria-label', `Adicionar 5 pontos a ${nome}`);
-    aumentar.dataset.trainingBonus = String(valorTreinamento);
+    aumentar.dataset.trainingBonus = String(valorTreinamento - bonusPP);
     aumentar.dataset.readOnly = String(somenteLeitura);
 
     const ajustarTreinamento = variacao => {
-      const novoValor = Math.max(
+      const novoValor = bonusPP + Math.max(
         0,
-        Math.min(bonusMaximoTreinamento(nexFicha(personagem)), valorTreinamento + variacao)
+        Math.min(bonusMaximoTreinamento(nexFicha(personagem)), valorTreinamento - bonusPP + variacao)
       );
       if (somenteLeitura || novoValor === valorTreinamento) return;
-      if (!fichaUsaRegrasAntigas(personagem) && valorTreinamento === 0 && novoValor > 0) {
-        const total = Object.values(personagem.pericias || {}).filter(valor => Number(valor) >= 5).length;
-        const limite = limitePericiasDisponiveis(personagem.classeBase, personagem.atributos?.int, personagem.origem);
+      if (!fichaUsaRegrasAntigas(personagem) && valorTreinamento === bonusPP && novoValor > bonusPP) {
+        const basePersonagem = valoresComPP(personagem, -1);
+        const total = Object.values(basePersonagem.pericias || {}).filter(valor => Number(valor) >= 5).length;
+        const limite = limitePericiasDisponiveis(personagem.classeBase, basePersonagem.atributos?.int, personagem.origem);
         if (total >= limite) {
           alert('Limite de perícias treinadas da classe atingido. Verifique as perícias adicionais recebidas pela origem com o mestre.');
           return;
@@ -1579,8 +1819,8 @@ function abrirFicha(idFicha) {
       valorTreinamento = novoValor;
       bonus.textContent = '+' + valorTreinamento;
       nivel.textContent = nomeTreinamento(valorTreinamento);
-      aumentar.dataset.trainingBonus = String(valorTreinamento);
-      diminuir.disabled = valorTreinamento <= 0;
+      aumentar.dataset.trainingBonus = String(valorTreinamento - bonusPP);
+      diminuir.disabled = valorTreinamento <= bonusPP;
       atualizarLimitesTreinamento(nexFicha(personagem));
     };
 
@@ -1592,7 +1832,7 @@ function abrirFicha(idFicha) {
     rolarPericia.addEventListener('click', () => rolarTesteFicha({
       nome: atributo,
       sigla: atributo,
-      valor: personagem.atributos?.[atributoFichaPorSigla(atributo)]
+      valor: personagem.atributos?.[atributoFichaPorSigla(atributo, personagem)]
     }, valorTreinamento, nome));
     areaPericias.append(linha);
   });
@@ -1602,11 +1842,20 @@ function abrirFicha(idFicha) {
 
   $('ficha-historia').textContent =
     personagem.historia || 'História ainda não registrada.';
-  renderizarHabilidades(personagem.habilidades);
+  const editorHistoria=$('ficha-historia-editor');
+  editorHistoria.hidden=somenteLeitura;
+  if(editorHistoria.dataset.ficha!==personagem.id||!editorHistoria.open){
+    editorHistoria.open=false;
+    editorHistoria.dataset.ficha=personagem.id;
+    $('ficha-historia-texto').value=personagem.historia||'';
+    $('ficha-historia-status').textContent='';
+  }
+
+  $('habilidades-aba-especialidade').textContent = personagem.classe || 'Habilidades';
+  renderizarHabilidades(habilidadesDaFicha(personagem));
 
   mostrarAtaques(personagem);
   preencherResumoFicha(personagem,somenteLeitura);
-  painelEvolucao(personagem,$('aba-evolucao'));
   selecionarAba(abaDeRetorno);
   $('ficha-caminho-nome').textContent = personagem.titulo || 'INVESTIGADOR';
   $('ficha-acesso-label').textContent = somenteLeitura ? '◈ ACESSO DE LEITURA' : '◈ FICHA EDITÁVEL';
@@ -1645,8 +1894,18 @@ function renderizarHabilidades(habilidades) {
     numero.textContent = String(indice + 1).padStart(2, '0');
 
     const descricao = document.createElement('p');
-    descricao.textContent = habilidade;
-    cartao.append(numero, descricao);
+    const separador = habilidade.indexOf(' — ');
+    if (separador > 0) {
+      const conteudo = document.createElement('div');
+      const titulo = document.createElement('h4');
+      titulo.textContent = habilidade.slice(0, separador);
+      descricao.textContent = habilidade.slice(separador + 3);
+      conteudo.append(titulo, descricao);
+      cartao.append(numero, conteudo);
+    } else {
+      descricao.textContent = habilidade;
+      cartao.append(numero, descricao);
+    }
     area.append(cartao);
   });
 }
@@ -1662,14 +1921,13 @@ function atualizarPersonagem(funcao) {
     registros.find(item => item.id === personagemAberto);
 
   if (!personagem) return;
-  if (
-    campanhaCompartilhada.fichas.includes(personagem) &&
-    campanhaCompartilhada.papel !== 'mestre'
-  ) return;
+  const fichaCompartilhada = campanhaCompartilhada.fichas.find(item => item.id === personagem.id);
+  if (fichaCompartilhada && campanhaCompartilhada.papel !== 'mestre' &&
+      !(campanhaCompartilhada.papel === 'jogador' && fichaCompartilhada.tipo === 'pj' && fichaCompartilhada.ownerUid === auth.currentUser?.uid)) return;
 
   funcao(personagem);
 
-  if (campanhaCompartilhada.fichas.includes(personagem)) {
+    if (campanhaCompartilhada.fichas.some(item => item.id === personagem.id)) {
     salvarFichaCompartilhada(personagem).catch(erro => {
       console.error('Não foi possível atualizar a ficha compartilhada.', erro);
       alert('A ficha não foi atualizada na campanha. Verifique a conexão.');
@@ -1729,7 +1987,14 @@ $('relacao-aumentar').addEventListener('click', () => {
    ABAS DA FICHA
 ========================================== */
 
+$('sheet-mobile-roster-toggle').onclick = evento => {
+  const botao = evento.currentTarget;
+  const abrir = botao.getAttribute('aria-expanded') !== 'true';
+  botao.setAttribute('aria-expanded', String(abrir));
+  $('sheet-roster').classList.toggle('mobile-roster-open', abrir);
+};
 function selecionarAba(aba) {
+  if (aba === 'progressao') progressao.ficha();
   document.querySelectorAll('.sheet-tab').forEach(botao => {
     const selecionada = botao.dataset.aba === aba;
     botao.classList.toggle('active', selecionada);
@@ -1747,7 +2012,8 @@ document.querySelectorAll('.sheet-tab').forEach(botao => {
   botao.addEventListener('keydown', evento => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(evento.key)) return;
     evento.preventDefault();
-    const abas = [...document.querySelectorAll('.sheet-tab')];
+    const abas = [...document.querySelectorAll('.sheet-tab')].filter(item => item.getClientRects().length);
+    if (!abas.length) return;
     const indice = abas.indexOf(botao);
     const destino = evento.key === 'Home'
       ? abas[0]
@@ -1924,15 +2190,36 @@ $('form-ataque').onsubmit = e => {
    INVENTÁRIO
 ========================================== */
 
+function capacidadeInventario(personagem) {
+  if (!personagem) return null;
+  const jogador = (personagem.tipo || 'pj') === 'pj';
+  if (!jogador && personagem.regraCarga !== 'unidades-forca') return null;
+  return Math.max(1, Number(personagem.atributos?.for) || 1) * 5;
+}
+
+function unidadesInventario(personagem) {
+  return (Array.isArray(personagem?.inventario) ? personagem.inventario : [])
+    .reduce((total, item) => total + Math.max(1, Number(item?.quantidade) || 1), 0);
+}
+
 function mostrarInventario(personagem) {
   const area = $('lista-inventario');
   area.replaceChildren();
 
   const itens = Array.isArray(personagem.inventario) ? personagem.inventario : [];
-  const total = itens.reduce((soma, item) => soma + Math.max(0, Number(item.quantidade) || 0), 0);
+  const total = unidadesInventario(personagem);
+  const limite = capacidadeInventario(personagem);
   $('inventario-contador').textContent = itens.length === 1
     ? '1 tipo de item · ' + total + ' unidade' + (total === 1 ? '' : 's')
     : itens.length + ' tipos de itens · ' + total + ' unidades';
+  if (limite !== null) {
+    $('inventario-contador').textContent += ' · Carga: ' + total + '/' + limite
+      + (total > limite ? ' · Acima do limite: remova itens.' : ' · Livres: ' + (limite - total))
+      + ' · 5 por ponto de Força (mínimo 5); cada unidade ocupa 1.';
+  }
+  $('inventario-contador').title = limite === null ? ''
+    : 'Carga simplificada: 5 unidades por ponto de Força (mínimo 5). Cada unidade de item ocupa 1; inclui armas e itens equipados.';
+
 
   if (!itens.length) {
     const vazio = document.createElement('div');
@@ -1965,7 +2252,8 @@ function mostrarInventario(personagem) {
     nome.textContent = item.nome || 'Item sem nome';
     const quantidade = document.createElement('span');
     quantidade.className = 'inventory-quantity';
-    quantidade.textContent = 'QUANTIDADE · ' + (item.quantidade ?? 1);
+    quantidade.textContent = 'QUANTIDADE · ' + (item.quantidade ?? 1)
+      + (limite === null ? '' : ' · CARGA · ' + Math.max(1, Number(item.quantidade) || 1));
     detalhes.append(nome, quantidade);
     if (item.observacoes) {
       const observacoes = document.createElement('p');
@@ -2011,6 +2299,16 @@ $('form-inventario').onsubmit = e => {
     return;
   }
 
+  const ficha = campanhaCompartilhada.fichas.find(item => item.id === personagemAberto)
+    || carregar('personagens').find(item => item.id === personagemAberto);
+  if (!ficha) return;
+  const limite = capacidadeInventario(ficha);
+  if (limite !== null && unidadesInventario(ficha) + quantidade > limite) {
+    alert('Limite de carga: ' + limite + ' unidades. Espaço disponível: '
+      + Math.max(0, limite - unidadesInventario(ficha)) + '. Remova itens ou reduza a quantidade.');
+    return;
+  }
+
   atualizarPersonagem(personagem => {
     if (!Array.isArray(personagem.inventario)) {
       personagem.inventario = [];
@@ -2030,25 +2328,134 @@ $('form-inventario').onsubmit = e => {
    CASOS
 ========================================== */
 
-$('form-caso').onsubmit = e => {
-  e.preventDefault();
+const caseImagesDbName = 'codigo-sombrio-case-images';
+let caseImagesDbPromise;
+let caseExistingImages = [];
+let casePendingImages = [];
+const caseRemovedImages = new Set();
+const caseImageUrls = new Set();
+const casePreviewUrls = new Set();
 
-  const titulo = $('caso-titulo').value.trim();
-  const descricao = $('caso-descricao').value.trim();
-
-  if (!titulo || !descricao) return;
-
-  const registros = carregar('casos');
-
-  registros.push({
-    id: id(),
-    titulo,
-    descricao
+function abrirBancoImagensCaso() {
+  if (!('indexedDB' in window)) return Promise.reject(Error('Este navegador não permite salvar imagens localmente.'));
+  if (!caseImagesDbPromise) caseImagesDbPromise = new Promise((resolve,reject) => {
+    const request=indexedDB.open(caseImagesDbName,1);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('dossiers'))request.result.createObjectStore('dossiers',{keyPath:'caseId'});};
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error||Error('Não foi possível abrir o espaço para imagens.'));
   });
+  return caseImagesDbPromise;
+}
+async function obterImagensCaso(caseId) {
+  if(!caseId)return [];
+  const db=await abrirBancoImagensCaso();
+  return new Promise((resolve,reject)=>{const request=db.transaction('dossiers').objectStore('dossiers').get(caseId);request.onsuccess=()=>resolve(request.result?.images||[]);request.onerror=()=>reject(request.error||Error('Não foi possível carregar as imagens.'));});
+}
+async function salvarImagensCaso(caseId,images) {
+  const db=await abrirBancoImagensCaso();
+  return new Promise((resolve,reject)=>{const tx=db.transaction('dossiers','readwrite'),store=tx.objectStore('dossiers');if(images.length)store.put({caseId,images});else store.delete(caseId);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||Error('Não foi possível salvar as imagens.'));tx.onabort=()=>reject(tx.error||Error('O salvamento das imagens foi cancelado.'));});
+}
+function limparUrlsImagensCaso(){caseImageUrls.forEach(url=>URL.revokeObjectURL(url));caseImageUrls.clear();}
+function urlImagemCaso(blob){const url=URL.createObjectURL(blob);caseImageUrls.add(url);return url;}
+async function comprimirImagemCaso(file) {
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Escolha uma imagem JPG, PNG ou WebP.');
+  if(file.size>15*1024*1024)throw Error('Cada imagem precisa ter menos de 15 MB.');
+  const bitmap=await createImageBitmap(file),max=1600,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const context=canvas.getContext('2d');context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.82));
+  if(!blob)throw Error('Não foi possível preparar esta imagem.');
+  return {id:id(),name:file.name,type:blob.type,blob};
+}
+function renderizarPreviaImagensCaso() {
+  const root=$('case-images-preview');if(!root)return;casePreviewUrls.forEach(url=>URL.revokeObjectURL(url));casePreviewUrls.clear();root.replaceChildren();
+  const kept=caseExistingImages.filter(image=>!caseRemovedImages.has(image.id));
+  const all=[...kept.map(image=>({...image,existing:true})),...casePendingImages.map(image=>({...image,existing:false}))];
+  if(!all.length){root.hidden=true;return;}root.hidden=false;
+  const heading=document.createElement('p');heading.className='case-image-count';heading.textContent=all.length+' de 5 imagens selecionadas';root.append(heading);
+  const grid=document.createElement('div');grid.className='case-image-grid';
+  all.forEach(image=>{const item=document.createElement('div');item.className='case-image-item';const img=document.createElement('img');img.src=URL.createObjectURL(image.blob);casePreviewUrls.add(img.src);img.alt=image.name;const remove=document.createElement('button');remove.type='button';remove.className='case-image-remove';remove.textContent='Remover';remove.setAttribute('aria-label','Remover '+image.name);remove.onclick=()=>{if(image.existing)caseRemovedImages.add(image.id);else casePendingImages=casePendingImages.filter(current=>current.id!==image.id);renderizarPreviaImagensCaso();};const name=document.createElement('span');name.textContent=image.name;item.append(img,remove,name);grid.append(item);});root.append(grid);
+}
+async function adicionarImagensCaso(files) {
+  const chosen=Array.from(files||[]);if(!chosen.length)return;
+  for(const file of chosen){const current=caseExistingImages.filter(image=>!caseRemovedImages.has(image.id)).length+casePendingImages.length;if(current>=5){$('case-feedback').textContent='O dossiê aceita até 5 imagens.';break;}try{casePendingImages.push(await comprimirImagemCaso(file));$('case-feedback').textContent='Imagem preparada para o dossiê.';}catch(error){$('case-feedback').textContent=error.message||'Não foi possível adicionar esta imagem.';}}
+  $('case-images-input').value='';renderizarPreviaImagensCaso();
+}
+function abrirImagemCaso(image,name){const dialog=$('case-image-viewer'),img=$('case-image-full');img.src=urlImagemCaso(image);img.alt=name||'Imagem do dossiê';$('case-image-caption').textContent=name||'';if(!dialog.open)dialog.showModal();}
 
-  if (salvar('casos', registros)) {
-    $('form-caso').reset();
-    mostrarRegistros('casos', 'lista-casos');
+async function abrirEditorCaso(caso = {}) {
+  $('form-caso').reset();
+  $('case-edit-id').value = caso.id || '';
+  $('caso-titulo').value = caso.titulo || '';
+  $('case-status').value = caso.status || 'andamento';
+  $('caso-descricao').value = caso.descricao || '';
+  $('case-feedback').textContent = '';
+  caseExistingImages=[];casePendingImages=[];caseRemovedImages.clear();renderizarPreviaImagensCaso();
+  $('case-editor').open = true;
+  if(caso.id){try{caseExistingImages=await obterImagensCaso(caso.id);}catch(error){$('case-feedback').textContent=error.message||'Não foi possível carregar as imagens salvas.';}renderizarPreviaImagensCaso();}
+  $('caso-titulo').focus();
+}
+function renderizarCasos() {
+  const root = $('lista-casos'); limparUrlsImagensCaso();root.replaceChildren();
+  const term = $('case-search').value.trim().toLocaleLowerCase('pt-BR');
+  const filtroEstado = $('case-status-filter').value;
+  const ordem = $('case-sort').value;
+  const todos = carregar('casos');
+  const rotulosEstado = { andamento:'Em andamento', resolvido:'Resolvido', arquivado:'Arquivado' };
+  const casos = todos.map((caso,index)=>({caso,index})).filter(({caso})=>{
+    const busca=[caso.titulo,caso.descricao].join(' ').toLocaleLowerCase('pt-BR').includes(term);
+    const estado=caso.status||'andamento';
+    return busca&&(filtroEstado==='todos'||estado===filtroEstado);
+  });
+  casos.sort((a,b)=>ordem==='antigos'?a.index-b.index:ordem==='alfabetica'?(a.caso.titulo||'').localeCompare(b.caso.titulo||'','pt-BR',{sensitivity:'base'}):b.index-a.index);
+  $('case-counter').textContent = `${casos.length} ${casos.length===1?'dossiê':'dossiês'} · ${todos.length} no total`;
+  const make = (tag,text,cls) => {const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
+  if (!casos.length) {
+    const empty = make('div','', 'cases-empty');
+    empty.append(make('span','◇'),make('h3',term?'Nenhum dossiê encontrado':'A próxima investigação começa aqui'),make('p',term?'Tente buscar outra palavra do caso ou das pistas.':'Crie um caso para reunir os acontecimentos e registrar cada evidência.'));
+    root.append(empty);return;
+  }
+  casos.forEach(({caso,index}) => {
+    const card=make('article','', 'case-dossier-card');
+    const top=make('div','', 'case-dossier-top');const estado=caso.status||'andamento';top.append(make('span','DOSSIÊ '+String(index+1).padStart(3,'0')),make('span',rotulosEstado[estado]||rotulosEstado.andamento,'case-status-chip case-status-'+estado),make('small','PRIVADO'));
+    card.append(top,make('h3',caso.titulo||'Caso sem título'));
+    const body=make('details','', 'case-evidence');body.append(make('summary','Descrição e pistas'),make('p',caso.descricao||'Sem detalhes registrados.'));body.open=casos.length===1;card.append(body);
+    obterImagensCaso(caso.id).then(images=>{if(!images.length||!card.isConnected)return;const gallery=make('details','','case-image-gallery');gallery.append(make('summary','Ver imagens do dossiê ('+images.length+')'));const grid=make('div','','case-image-gallery-grid');images.forEach(image=>{const button=make('button','','case-photo-button');button.type='button';button.setAttribute('aria-label','Ampliar '+image.name);const img=document.createElement('img');img.src=urlImagemCaso(image.blob);img.alt=image.name;button.append(img);button.onclick=()=>abrirImagemCaso(image.blob,image.name);grid.append(button);});gallery.append(grid);card.insertBefore(gallery,card.lastChild);}).catch(()=>{});
+    const actions=make('div','', 'case-dossier-actions');const edit=make('button','Editar dossiê');edit.type='button';edit.onclick=()=>abrirEditorCaso(caso);
+    const remove=make('button','Excluir','case-delete');remove.type='button';remove.onclick=()=>{
+      if(!confirm('Excluir o caso “'+(caso.titulo||'Sem título')+'”?'))return;
+      salvarImagensCaso(caso.id,[]).catch(()=>{});
+      if(salvar('casos',carregar('casos').filter(c=>c.id!==caso.id))){renderizarCasos();atualizarPainelMestre();}
+    };actions.append(edit,remove);card.append(actions);root.append(card);
+  });
+}
+$('case-search').addEventListener('input',renderizarCasos);
+$('case-status-filter').addEventListener('change',renderizarCasos);
+$('case-sort').addEventListener('change',renderizarCasos);
+$('case-new').onclick=()=>abrirEditorCaso();
+$('case-cancel').onclick=()=>{ $('form-caso').reset();$('case-edit-id').value='';$('case-editor').open=false;caseExistingImages=[];casePendingImages=[];caseRemovedImages.clear();renderizarPreviaImagensCaso(); };
+$('case-images-choose').onclick=()=> $('case-images-input').click();
+$('case-images-input').onchange=e=>adicionarImagensCaso(e.target.files);
+const caseImageDrop=$('case-image-drop');
+caseImageDrop.addEventListener('dragover',e=>{e.preventDefault();caseImageDrop.classList.add('is-dragging');});
+caseImageDrop.addEventListener('dragleave',()=>caseImageDrop.classList.remove('is-dragging'));
+caseImageDrop.addEventListener('drop',e=>{e.preventDefault();caseImageDrop.classList.remove('is-dragging');adicionarImagensCaso(e.dataTransfer.files);});
+$('case-image-close').onclick=()=>$('case-image-viewer').close();
+$('form-caso').onsubmit = async e => {
+  e.preventDefault();
+  const titulo=$('caso-titulo').value.trim(),descricao=$('caso-descricao').value.trim();
+  if(!titulo||!descricao)return;
+  const registros=carregar('casos');const editId=$('case-edit-id').value,caseId=editId||id();
+  const anterior=registros.find(c=>c.id===editId);
+  const caso={...anterior,id:caseId,titulo,descricao,status:$('case-status').value||'andamento'};
+  const imagens=[...caseExistingImages.filter(image=>!caseRemovedImages.has(image.id)),...casePendingImages];
+  $('case-feedback').textContent='Salvando dossiê e imagens…';
+  try{if(imagens.length||caseExistingImages.length)await salvarImagensCaso(caseId,imagens);}catch(error){$('case-feedback').textContent=error.message||'Não foi possível salvar as imagens. Tente novamente.';return;}
+  const indice=registros.findIndex(c=>c.id===caso.id);
+  if(indice>=0)registros[indice]=caso;else registros.push(caso);
+  if(salvar('casos',registros)){
+    $('form-caso').reset();$('case-edit-id').value='';$('case-editor').open=false;caseExistingImages=[];casePendingImages=[];caseRemovedImages.clear();renderizarPreviaImagensCaso();
+    $('case-search').value='';$('case-status-filter').value='todos';$('case-sort').value='recentes';renderizarCasos();atualizarPainelMestre();
   }
 };
 
@@ -2103,7 +2510,7 @@ function criarRetratoMestre(ficha, classe = 'master-portrait') {
   const retrato = document.createElement('div');
   retrato.className = classe;
 
-  if (ficha.imagem && /^https?:\/\//i.test(ficha.imagem)) {
+  if (ficha.imagem && imagemFichaPermitida(ficha.imagem)) {
     const imagem = document.createElement('img');
     imagem.src = ficha.imagem;
     imagem.alt = `Retrato de ${ficha.titulo || 'personagem'}`;
@@ -2340,9 +2747,17 @@ function renderizarFichasJogadoresMestre() {
   if (!encontradas.length) {
     const mensagem = fichas.length
       ? 'Nenhum investigador corresponde à busca.'
-      : 'Nenhuma ficha encontrada. Crie um personagem ou compartilhe as fichas da campanha para consultá-las aqui.';
-    lista.append(criar('p', 'master-dossier-sidebar-empty', fichas.length ? 'Sem resultados' : 'Nenhum jogador ainda'));
-    detalhe.append(criar('p', 'master-players-empty', mensagem));
+      : campanhaCompartilhada.papel === 'mestre' && campanhaCompartilhada.codigo
+        ? 'As fichas aparecerão aqui quando os jogadores criarem uma ficha na campanha ou escolherem “Enviar à campanha” na lista de personagens.'
+        : 'Entre na campanha compartilhada para receber as fichas dos jogadores neste espaço.';
+    lista.append(criar('p', 'master-dossier-sidebar-empty', fichas.length ? 'Sem resultados' : 'Aguardando fichas'));
+    const vazio = criar('div', 'master-dossier-empty-state');
+    vazio.append(
+      criar('span', 'master-dossier-empty-icon', '♙'),
+      criar('strong', '', fichas.length ? 'Nenhum resultado' : 'As fichas dos jogadores aparecerão aqui'),
+      criar('p', '', mensagem)
+    );
+    detalhe.append(vazio);
     return;
   }
 
@@ -2416,7 +2831,6 @@ function renderizarFichasJogadoresMestre() {
     recursos.append(cartao);
   }
   detalhe.append(recursos);
-  const painelPP=document.createElement('section');painelPP.className='panel';detalhe.append(painelPP);painelEvolucao(ficha,painelPP);
 
   const conteudo = criar('div', 'master-dossier-columns');
   const atributos = criar('section', 'master-dossier-box');
@@ -2435,11 +2849,7 @@ function renderizarFichasJogadoresMestre() {
 
   const habilidades = criar('section', 'master-dossier-box');
   habilidades.append(criar('h5', '', '✦ HABILIDADES'));
-  const listaHabilidades = Array.isArray(ficha.habilidades)
-    ? ficha.habilidades
-    : typeof ficha.habilidades === 'string'
-      ? ficha.habilidades.split(/\r?\n/)
-      : [];
+  const listaHabilidades = habilidadesDaFicha(ficha);
   const habilidadesValidas = listaHabilidades.map(item => String(item).trim()).filter(Boolean);
   if (habilidadesValidas.length) {
     const itens = criar('ul', 'master-dossier-mini-list');
@@ -2452,6 +2862,9 @@ function renderizarFichasJogadoresMestre() {
   const inventario = criar('section', 'master-dossier-box master-dossier-inventory');
   inventario.append(criar('h5', '', '▤ INVENTÁRIO'));
   const itensInventario = Array.isArray(ficha.inventario) ? ficha.inventario : [];
+  const capacidade = capacidadeInventario(ficha);
+  if (capacidade !== null) inventario.append(criar('p', 'master-dossier-muted',
+    'Carga: ' + unidadesInventario(ficha) + '/' + capacidade + ' unidades · 5 por ponto de Força.'));
   if (itensInventario.length) {
     const itens = criar('ul', 'master-dossier-mini-list');
     itensInventario.forEach(item => {
@@ -2484,7 +2897,43 @@ function renderizarFichasJogadoresMestre() {
   detalhe.append(rodape);
 }
 
-$('master-players-refresh').onclick = renderizarFichasJogadoresMestre;
+ $('master-players-refresh').onclick = async () => {
+  const botao = $('master-players-refresh');
+  const textoOriginal = botao.textContent;
+  const contador = $('master-players-count');
+  botao.disabled = true;
+  botao.textContent = '↻ ATUALIZANDO…';
+  try {
+    if (campanhaCompartilhada.codigo) {
+      let consulta = supabase.from('campaign_characters')
+        .select('id,data,tipo,owner_uid')
+        .eq('campaign_id', campanhaCompartilhada.codigo);
+      if (campanhaCompartilhada.papel === 'jogador') consulta = consulta.eq('tipo', 'pj');
+      const { data, error } = await consulta;
+      if (error) throw error;
+      campanhaCompartilhada.fichas = (data || []).map(linha => ({
+        ...linha.data,
+        id: linha.id,
+        tipo: linha.tipo,
+        ...(linha.owner_uid ? { ownerUid: linha.owner_uid } : {})
+      }));
+      guardarCacheFichas(campanhaCompartilhada.codigo, campanhaCompartilhada.fichas);
+      mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
+    } else {
+      renderizarFichasJogadoresMestre();
+    }
+    if (contador && !campanhaCompartilhada.fichas.length && campanhaCompartilhada.codigo) {
+      contador.textContent = 'Nenhuma ficha compartilhada ainda';
+    }
+  } catch (erro) {
+    console.error('Não foi possível atualizar as fichas dos jogadores.', erro);
+    if (contador) contador.textContent = 'Não foi possível atualizar. Verifique a conexão da campanha.';
+    renderizarFichasJogadoresMestre();
+  } finally {
+    botao.disabled = false;
+    botao.textContent = textoOriginal;
+  }
+};
 $('master-open-player-dossier').onclick = () => {
   abrirTela('tela-personagens');
   mostrarAreaPersonagens('fichas');
@@ -2508,7 +2957,151 @@ function csCmLoad() {
   } catch { csCm = {items:[],round:1,turn:0,selected:null,log:[]}; }
   csCmLoadedFor = key;
 }
-function csCmSave() { try { localStorage.setItem(csCmKey(), JSON.stringify(csCm)); } catch(e) { console.warn('Combate não salvo',e); } }
+const ID_COMBATE_PUBLICO = 'combate-visao-jogadores';
+let campanhaComCombateAoVivo = '';
+let filaCombatePublico = Promise.resolve();
+
+function aplicarEstadoCombateServidor(st){
+  campanhaCompartilhada.combatePublico=st||null;
+  if(campanhaCompartilhada.papel==='mestre'&&st?.automatico&&st?.ordem){
+    csCmLoad();
+    const antigos=new Map(csCm.items.map(x=>[x.id,x]));
+    csCm.items=st.ordem.map(x=>({...antigos.get(x.id),id:x.id,sheetId:x.sheetId,name:x.nome,init:x.iniciativa,conditions:x.condicoes||[]}));
+    csCm.turn=st.turno||0;csCm.round=st.rodada||1;csCm.selected=csCm.items[csCm.turn]?.id||null;
+    try{localStorage.setItem(csCmKey(),JSON.stringify(csCm));}catch{}
+    if(st.automatico&&st.ordem.length)campanhaComCombateAoVivo=campanhaCompartilhada.codigo;
+    csCmRender();
+  }
+  renderizarCombateJogadores();
+}
+async function comandoCombateAutomatico(action,payload,expectedToken=undefined){
+  const c=campanhaCompartilhada,token=expectedToken===undefined?(c.combatePublico?.turnoId||null):expectedToken;
+  const {data,error}=await supabase.rpc('controlar_combate',{p_campaign:c.codigo,p_action:action,p_payload:payload,p_token:token,p_request:crypto.randomUUID()});
+  if(error)throw Error(error.message||'Não foi possível resolver o combate.');
+  if(campanhaCompartilhada.codigo===c.codigo)aplicarEstadoCombateServidor(data.combate);
+  return data;
+}
+function publicarCombate(compartilhar) {
+  const {codigo,papel}=campanhaCompartilhada;if(!codigo||papel!=='mestre')return;
+  const uid=auth.currentUser?.uid;
+  const expectedToken=campanhaCompartilhada.combatePublico?.turnoId||null;
+  const dados={rodada:csCm.round,turno:csCm.turn,ordem:csCm.items.map(x=>({id:x.id,nome:x.name,iniciativa:x.init,sheetId:x.sheetId||null,condicoes:x.conditions||[],tipo:csCmSheet(x)?.tipo||'avulso',disponivel:!csCmSheet(x)||Number(csCmSheet(x).pvAtual??csCmSheet(x).pv)>0}))};
+  filaCombatePublico=filaCombatePublico.then(async()=>{
+    if(auth.currentUser?.uid!==uid||campanhaCompartilhada.codigo!==codigo)return;
+    const r=await comandoCombateAutomatico(compartilhar?'publicar':'ocultar',dados,expectedToken);
+    $('cs-cm-share-status').textContent=compartilhar?r.mensagem:'Compartilhamento encerrado.';
+  }).catch(async e=>{$('cs-cm-share-status').textContent=e.message||'Não foi possível atualizar o combate.';const {data}=await supabase.from('campaign_records').select('data').eq('campaign_id',codigo).eq('id',ID_COMBATE_PUBLICO).maybeSingle();if(campanhaCompartilhada.codigo===codigo&&data)aplicarEstadoCombateServidor(data.data);});
+}
+
+function jogadorControlaFichaCombate(ficha) {
+  return campanhaCompartilhada.papel==='jogador' && ficha?.tipo==='pj'
+    && !!auth.currentUser?.uid && ficha.ownerUid===auth.currentUser.uid;
+}
+let salvandoRecursoJogador=false;
+async function alterarRecursoCombateJogador(fichaId,tipo,delta){
+  if(salvandoRecursoJogador||!['pv','pe','san'].includes(tipo)||!Number.isInteger(delta))return;
+  const ficha=campanhaCompartilhada.fichas.find(f=>f.id===fichaId);
+  if(!jogadorControlaFichaCombate(ficha))return;
+  const campo=tipo+'Atual',maximo=Math.max(0,Number(ficha[tipo])||0);
+  const atual=Math.max(0,Number(ficha[campo]??maximo)||0);
+  const valor=Math.max(0,Math.min(maximo,atual+delta));
+  if(valor===atual)return;
+  const grupo=campanhaCompartilhada.codigo;
+  salvandoRecursoJogador=true;renderizarControleCombateJogador();
+  const feedback=$('player-combat-feedback');feedback.textContent='Salvando…';
+  try{
+    await salvarFichaCompartilhada({...ficha,[campo]:valor});
+    if(campanhaCompartilhada.codigo!==grupo)return;
+    feedback.textContent=ficha.titulo+': '+tipo.toUpperCase()+' atualizado para '+valor+'.';
+    if(ferramentasCombate)try{await ferramentasCombate.registro(ficha,'recurso',tipo.toUpperCase()+': '+atual+' para '+valor+'.');}catch{feedback.textContent+=' O recurso foi salvo, mas o histórico não pôde ser registrado.';}
+  }catch(error){feedback.textContent='Não foi possível salvar. '+(error.message||'Tente novamente.');}
+  finally{salvandoRecursoJogador=false;renderizarControleCombateJogador();}
+}
+function renderizarControleCombateJogador(){
+  ferramentasCombate?.sync();
+  const area=$('player-combat-characters');if(!area)return;area.replaceChildren();
+  if(campanhaCompartilhada.papel!=='jogador'){
+    area.append(csCmEl('p','muted','Os controles pessoais aparecem para cada jogador na própria conta. O mestre controla a mesa na área Combate.'));return;
+  }
+  const fichas=campanhaCompartilhada.fichas.filter(jogadorControlaFichaCombate);
+  if(!fichas.length){area.append(csCmEl('p','muted','Sua conta ainda não tem uma ficha nesta campanha. Crie ou vincule sua ficha para controlá-la aqui.'));return;}
+  area.append(csCmEl('h4','','Seu personagem'),csCmEl('p','muted','Recursos e defesa da sua ficha.'));
+  for(const ficha of fichas){
+    const card=csCmEl('section','player-combat-character');
+    const identidade=csCmEl('header','player-combat-identity');identidade.append(csCmEl('h4','',ficha.titulo),csCmEl('span','player-combat-defense','Defesa '+(ficha.defesa??10)));card.append(identidade);
+    const recursos=csCmEl('div','player-combat-resources');
+    for(const [tipo,label] of [['pv','PV'],['pe','PE'],['san','Sanidade']]){
+      const max=Math.max(0,Number(ficha[tipo])||0),atual=Math.max(0,Number(ficha[tipo+'Atual']??max)||0);
+      const box=csCmEl('div','player-combat-resource resource-'+tipo);box.append(csCmEl('small','',label),csCmEl('strong','',atual+' / '+max));const track=csCmEl('div','player-combat-meter');const fill=csCmEl('span');fill.style.width=(max>0?Math.min(100,atual/max*100):0)+'%';track.append(fill);box.append(track);
+      const qty=csCmEl('input');qty.type='number';qty.min='1';qty.max='9999';qty.step='1';qty.value='1';qty.setAttribute('aria-label','Quantidade de '+label);box.append(qty);
+      for(const delta of [-1,1]){const b=csCmEl('button','outline',delta<0?'−1':'+1');b.type='button';b.setAttribute('aria-label',(delta<0?'Diminuir ':'Aumentar ')+label+' de '+ficha.titulo);b.disabled=salvandoRecursoJogador||(delta<0?atual<=0:atual>=max);b.textContent=delta<0?'−':'+';b.onclick=()=>{const n=Number(qty.value);if(!Number.isInteger(n)||n<1||n>9999){$('player-combat-feedback').textContent='Informe uma quantidade inteira entre 1 e 9999.';return;}alterarRecursoCombateJogador(ficha.id,tipo,delta*n);};box.append(b);}
+      recursos.append(box);
+    }
+    card.append(recursos);
+    const ataques=Array.isArray(ficha.ataques)?ficha.ataques:[];
+    for(const ataque of ataques)card.append(csCmEl('p','',String(ataque.nome||'Ataque')+' · Dano '+(ataque.dano||'—')+' · Crítico '+(ataque.critico||'—')));
+    const abrir=csCmEl('button','outline','Abrir ficha completa');abrir.type='button';abrir.onclick=()=>{const atual=campanhaCompartilhada.fichas.find(f=>f.id===ficha.id);if(!jogadorControlaFichaCombate(atual))return;abrirFicha(atual.id);selecionarAba('combate');};card.append(abrir);area.append(card);
+  }
+}
+
+let ultimaTransicaoCombate = "";
+function renderizarCombateJogadores() {
+  renderizarControleCombateJogador();
+  const combate = campanhaCompartilhada.combatePublico;
+  const ordem = $('player-combat-order');
+  ordem.replaceChildren();
+  if (!combate?.ordem?.length) {
+    ultimaTransicaoCombate = '';
+    delete $('player-combat-status').dataset.turnKey;
+    $('player-combat-status').className = '';
+    $('player-combat-status').textContent = 'Nenhum combate compartilhado no momento.';
+    $('player-tab-combat-state').textContent = 'Sem combate ativo';
+    return;
+  }
+  const atual = combate.ordem[combate.turno];
+  const aguardando=combate.fase==='iniciativas';
+  const pendentes=combate.ordem.filter(x=>x.iniciativaPendente).length;
+  const painel=$('player-combat-status');
+  const minhaVez=!aguardando&&campanhaCompartilhada.fichas.some(f=>f.id===atual?.sheetId&&jogadorControlaFichaCombate(f));
+  const chave=[campanhaCompartilhada.codigo,combate.iniciativaId,combate.fase,combate.rodada,combate.turno,atual?.id].join('|');
+  if(painel.dataset.turnKey!==chave||painel.dataset.pending!==String(pendentes)){
+    painel.dataset.turnKey=chave;painel.dataset.pending=String(pendentes);
+    painel.className=minhaVez?'combat-turn-panel is-my-turn':'combat-turn-panel';
+    const info=csCmEl('div','combat-turn-main');
+    info.append(csCmEl('small','',aguardando?'PREPARAÇÃO':'RODADA '+combate.rodada),csCmEl('strong','',aguardando?'Role sua iniciativa':minhaVez?'Sua vez · '+atual.nome:'Vez de '+(atual?.nome||'—')));
+    const seguinte=combate.ordem.slice(combate.turno+1).concat(combate.ordem.slice(0,combate.turno)).find(x=>x.disponivel!==false);
+    info.append(csCmEl('span','',aguardando?pendentes+' personagem(ns) aguardando rolagem':seguinte?'A seguir: '+seguinte.nome:'Último personagem disponível'));
+    painel.replaceChildren(csCmEl('span','combat-turn-symbol',aguardando?'◇':minhaVez?'◆':'◈'),info);
+    if(!aguardando&&ultimaTransicaoCombate&&ultimaTransicaoCombate!==chave){
+      painel.classList.add('combat-turn-enter');
+      painel.onanimationend=()=>painel.classList.remove('combat-turn-enter');
+    }
+    ultimaTransicaoCombate=chave;
+  }
+  $('player-tab-combat-state').textContent = aguardando?'Role sua iniciativa': 'Rodada ' + combate.rodada + ' · vez de ' + (atual?.nome || '—');
+  combate.ordem.forEach((item, indice) => {
+    const linha = csCmEl('li', 'master-player-preview-item',
+      item.nome + ' · '+(item.iniciativaPendente?'Aguardando rolagem':'Iniciativa '+item.iniciativa) + (!aguardando&&indice === combate.turno ? ' · Turno atual' : ''));
+    if (!aguardando&&indice === combate.turno) linha.setAttribute('aria-current', 'step');
+    ordem.append(linha);
+  });
+}
+
+$('cs-cm-publish').onclick = () => {
+  campanhaComCombateAoVivo = campanhaCompartilhada.codigo;
+  publicarCombate(true);
+};
+$('cs-cm-unpublish').onclick = () => {
+  campanhaComCombateAoVivo = '';
+  publicarCombate(false);
+};
+function csCmSave(compartilhar=true) {
+  try { localStorage.setItem(csCmKey(), JSON.stringify(csCm)); }
+  catch (erro) { console.warn('Combate não salvo', erro); }
+  if (compartilhar && campanhaComCombateAoVivo && campanhaComCombateAoVivo === campanhaCompartilhada.codigo) {
+    publicarCombate(true);
+  }
+}
 function csCmNote(msg) { csCm.log.unshift({at:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),msg}); csCm.log=csCm.log.slice(0,70); csCmSave(); }
 function csCmEl(tag, cls, value) { const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=String(value);return e; }
 function csCmSheet(item) { return item.sheetId ? fichasDaMesa().find(f=>f.id===item.sheetId) : null; }
@@ -2519,38 +3112,52 @@ function csCmCurrent(item, type) {
   if(type==='pe') return f ? Math.max(0,Number(f.peAtual ?? f.pe)||0) : 0;
   return 0;
 }
-function csCmChange(item, type, delta) {
-  const f=csCmSheet(item);
-  if(f) {
-    if(campanhaCompartilhada.fichas.some(x=>x.id===f.id) && campanhaCompartilhada.papel!=='mestre') {alert('Apenas o mestre da campanha pode alterar esta ficha.');return;}
-    const key={pv:'pvAtual',san:'sanAtual',pe:'peAtual'}[type],maxKey={pv:'pv',san:'san',pe:'pe'}[type];
-    const value=Math.max(0,Math.min(Number(f[maxKey])||0,csCmCurrent(item,type)+delta));
-    personagemAberto=f.id;
-    atualizarPersonagem(x=>{x[key]=value;});
-    csCmNote(f.titulo+': '+(delta<0?'−':'+')+Math.abs(delta)+' '+type.toUpperCase()+' → '+value);
-  } else if(type==='pv') {
-    item.hp=Math.max(0,Math.min(item.maxHp,item.hp+delta));
-    csCmNote(item.name+': '+(delta<0?'−':'+')+Math.abs(delta)+' PV → '+item.hp);
-  }
-  csCmSave();csCmRender();
+let salvandoCombateMestre=false;
+async function csCmChange(item, type, delta) {
+  if(salvandoCombateMestre||!['pv','san','pe'].includes(type)||!Number.isInteger(delta))return;
+  const f=csCmSheet(item),feedback=$('cs-cm-feedback');
+  if(campanhaCompartilhada.codigo&&campanhaCompartilhada.papel!=='mestre'){feedback.textContent='Use os controles da própria ficha na Visão dos Jogadores.';return;}
+  salvandoCombateMestre=true;feedback.textContent='Salvando recurso…';
+  try{
+    if(f){
+      const key=type+'Atual';const value=Math.max(0,Math.min(Number(f[type])||0,csCmCurrent(item,type)+delta));
+      const nova={...f,[key]:value};
+      if(campanhaCompartilhada.fichas.some(x=>x.id===f.id))await salvarFichaCompartilhada(nova);
+      else{const locais=carregar('personagens');const ix=locais.findIndex(x=>x.id===f.id);if(ix<0)throw Error('Ficha não encontrada.');locais[ix]=nova;if(!salvar('personagens',locais))throw Error('Falha ao salvar.');}
+      csCmNote(f.titulo+': '+type.toUpperCase()+' '+csCmCurrent(item,type)+' (ajuste '+(delta>0?'+':'')+delta+').');
+    }else if(type==='pv'){
+      item.hp=Math.max(0,Math.min(item.maxHp,item.hp+delta));csCmNote(item.name+': PV '+item.hp+'.');
+    }
+    feedback.textContent='Recurso atualizado.';
+  }catch(error){feedback.textContent='Não foi possível salvar o recurso. Tente novamente.';}
+  finally{salvandoCombateMestre=false;csCmRender();}
 }
+function csCmSortKeepTurn(){
+  const ativo=csCm.items[csCm.turn]?.id;
+  csCm.items.sort((a,b)=>b.init-a.init);
+  csCm.turn=Math.max(0,csCm.items.findIndex(x=>x.id===ativo));
+}
+
 function csCmRender() {
   csCmLoad();
+  $('cs-cm-sharing').hidden = campanhaCompartilhada.papel !== 'mestre' || !campanhaCompartilhada.codigo;
   const list=$('cs-cm-list'), detail=$('cs-cm-detail'), log=$('cs-cm-log');
   if(!list || !detail || !log)return;
   list.replaceChildren();detail.replaceChildren();log.replaceChildren();
   $('cs-cm-round').textContent='RODADA '+csCm.round;
   $('cs-cm-count').textContent=csCm.items.length+' COMBATENTES';
   const active=csCm.items[csCm.turn];
-  $('cs-cm-turn').textContent=active?'TURNO: '+active.name:'AGUARDANDO COMBATENTES';
-  $('cs-cm-next').disabled=!csCm.items.length;
+  $('cs-cm-turn').textContent=campanhaCompartilhada.combatePublico?.fase==='iniciativas'?'AGUARDANDO INICIATIVAS DOS JOGADORES':active?'TURNO: '+active.name:'AGUARDANDO COMBATENTES';
+  $('cs-cm-next').disabled=!csCm.items.length||campanhaCompartilhada.combatePublico?.fase==='iniciativas';
+  $('cs-cm-prev').disabled=campanhaCompartilhada.combatePublico?.fase==='iniciativas'||!csCm.items.length||(csCm.round===1&&csCm.turn===0);
   $('cs-cm-roll').disabled=!csCm.items.length;
   if(!csCm.items.length) list.append(csCmEl('p','cs-cm-empty','Adicione fichas ou inimigos para começar o combate.'));
   csCm.items.forEach((item,index)=>{
     const btn=csCmEl('button','cs-cm-entry'+(index===csCm.turn?' current':'')+(item.id===csCm.selected?' selected':''));btn.type='button';
-    btn.append(csCmEl('strong','cs-cm-init',item.init),csCmEl('span','cs-cm-entry-name',item.name),csCmEl('small','',item.sheetId?'FICHA':'AVULSO'));
-    btn.onclick=()=>{csCm.selected=item.id;csCmSave();csCmRender();};list.append(btn);
+    btn.append(csCmEl('strong','cs-cm-init',item.init??'…'),csCmEl('span','cs-cm-entry-name',item.name),csCmEl('small','',item.sheetId?'FICHA':'AVULSO'));
+    btn.onclick=()=>{csCm.selected=item.id;csCmSave(false);csCmRender();};list.append(btn);
   });
+  if(campanhaCompartilhada.papel==='mestre'&&campanhaCompartilhada.combatePublico?.automatico){const undo=csCmEl('button','outline','Desfazer última ação automática');undo.type='button';undo.onclick=async()=>{undo.disabled=true;try{const r=await comandoCombateAutomatico('desfazer',{});$('cs-cm-feedback').textContent=r.mensagem;}catch(e){$('cs-cm-feedback').textContent=e.message;undo.disabled=false;}};detail.append(undo);}
   const chosen=csCm.items.find(x=>x.id===csCm.selected)||active;
   if(!chosen)detail.append(csCmEl('p','cs-cm-empty','Selecione um combatente para ver seus recursos.'));
   else {
@@ -2561,6 +3168,42 @@ function csCmRender() {
     identity.append(csCmEl('small','','DOSSIÊ DO COMBATENTE'),csCmEl('h4','',chosen.name),csCmEl('p','',f ? [f.classe,f.trilha,f.nex ? 'NEX '+f.nex+'%' : ''].filter(Boolean).join(' · ') : 'Combatente avulso'));
     head.append(avatar,identity,csCmEl('span','cs-cm-defense','DEFESA '+(f?.defesa??chosen.defense)));
     detail.append(head);
+    const initiativeForm=csCmEl('form','cs-cm-inline-form');
+    const initLabel=csCmEl('label','','Iniciativa');
+    const initInput=csCmEl('input');initInput.type='number';initInput.min='-999';initInput.max='999';initInput.step='1';initInput.value=chosen.init;initLabel.append(initInput);
+    const initSave=csCmEl('button','outline','Atualizar iniciativa');initSave.type='submit';initiativeForm.append(initLabel,initSave);
+    initiativeForm.onsubmit=e=>{e.preventDefault();const n=Number(initInput.value);if(!Number.isInteger(n)||n< -999||n>999)return;chosen.init=n;csCmSortKeepTurn();csCmNote(chosen.name+': iniciativa '+n+'.');csCmRender();};detail.append(initiativeForm);
+    if(f){
+      const abilityBox=csCmEl('details','cs-cm-ability-box');abilityBox.append(csCmEl('summary','','Ataques e habilidades'));
+      for(const attack of (Array.isArray(f.ataques)?f.ataques:[])){abilityBox.append(csCmEl('strong','',attack.nome||'Ataque'),csCmEl('p','','Dano: '+(attack.dano||'—')+' · Crítico: '+(attack.critico||'—')));if(attack.habilidade)abilityBox.append(csCmEl('p','',attack.habilidade));}
+      for(const skill of habilidadesDaFicha(f))abilityBox.append(csCmEl('p','',skill));
+      if(!f.ataques?.length&&!habilidadesDaFicha(f).length)abilityBox.append(csCmEl('p','','Nenhum ataque ou habilidade cadastrado.'));
+      detail.append(abilityBox);
+      if(f.tipo==='npc'&&campanhaCompartilhada.papel==='mestre'){
+        const rolls=csCmEl('section','cs-cm-npc-rolls');rolls.append(csCmEl('h5','','Rolagens do NPC'));
+        const weaponLabel=csCmEl('label','','Arma ou ataque'),weapon=csCmEl('select');weapon.setAttribute('aria-label','Arma do NPC');
+        const attacks=Array.isArray(f.ataques)?f.ataques:[];
+        attacks.forEach((a,i)=>weapon.add(new Option((a.nome||'Ataque')+' · '+(Number(a.custoPE)||0)+' PE',String(i))));weaponLabel.append(weapon);
+        const modeLabel=csCmEl('label','','Tipo de ataque'),mode=csCmEl('select');mode.add(new Option('Corpo a corpo · FOR + Luta','corpo'));mode.add(new Option('À distância · AGL + Pontaria','distancia'));modeLabel.append(mode);
+        const output=csCmEl('p','cs-cm-roll-result','Escolha o ataque e faça a rolagem.');output.setAttribute('role','status');
+        const hit=csCmEl('button','primary','Rolar acerto'),damage=csCmEl('button','outline','Rolar dano');hit.type=damage.type='button';damage.disabled=!attacks.length;
+        const record=text=>{output.textContent=text;csCm.log.unshift({at:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),msg:text});csCm.log=csCm.log.slice(0,70);csCmSave(false);const row=csCmEl('li','',text);log.prepend(row);};
+        hit.onclick=()=>{if(campanhaCompartilhada.papel!=='mestre')return;try{const key=mode.value==='distancia'?'agl':'for',skill=mode.value==='distancia'?'pontaria':'luta',bonus=Number(f.pericias?.[skill==='luta'?'Luta':'Pontaria']??f.pericias?.[skill]??0);const r=calcularAcerto(Number(f.atributos?.[key]??f[key]??0),bonus);record(chosen.name+' · '+(attacks[Number(weapon.value)]?.nome||'Ataque')+' · acerto: d20 ['+r.dados.join(', ')+'] + '+bonus+' = '+r.total);}catch(e){output.textContent=e.message;}};
+        damage.onclick=()=>{if(campanhaCompartilhada.papel!=='mestre')return;try{const a=attacks[Number(weapon.value)];const r=calcularDano(a?.dano||'');record(chosen.name+' · '+a.nome+' · dano '+a.dano+': ['+r.dados.join(', ')+']'+(r.bonus?' + ('+r.bonus+')':'')+' = '+r.total);}catch(e){output.textContent=e.message;}};
+        if(campanhaCompartilhada.combatePublico?.automatico){
+          const targetLabel=csCmEl('label','','Alvo do ataque'),target=csCmEl('select');target.add(new Option('Escolha um alvo',''));
+          for(const t of campanhaCompartilhada.combatePublico.ordem||[])if(t.sheetId&&t.sheetId!==f.id&&t.disponivel!==false)target.add(new Option(t.nome,t.sheetId));targetLabel.append(target);
+          const auto=csCmEl('button','primary','Atacar · aplicar dano e PE'),end=csCmEl('button','outline','Encerrar turno do NPC');auto.type=end.type='button';
+          const st=campanhaCompartilhada.combatePublico,isTurn=st.fase!=='iniciativas'&&st.ordem?.[st.turno]?.sheetId===f.id;
+          auto.disabled=!isTurn||st.ataqueRealizado||!attacks.length;end.disabled=!isTurn;
+          const execute=async(action,payload)=>{auto.disabled=end.disabled=true;try{const r=await comandoCombateAutomatico(action,payload);$('cs-cm-feedback').textContent=r.mensagem;}catch(e){output.textContent=e.message;auto.disabled=!isTurn||st.ataqueRealizado||!attacks.length;end.disabled=!isTurn;}};
+          auto.onclick=()=>{if(!target.value){output.textContent='Escolha um alvo.';return;}execute('atacar',{ator:f.id,alvo:target.value,arma:Number(weapon.value),modo:mode.value});};end.onclick=()=>execute('passar',{ator:f.id});
+          rolls.append(targetLabel,auto,end);
+        }
+        rolls.append(weaponLabel,modeLabel,hit,damage,output,csCmEl('small','','Compare o acerto com a Defesa do alvo. O dano é normal; crítico, resistências e desconto de PV ficam sob controle do mestre.'));detail.append(rolls);
+      }
+    }
+
     const stats=csCmEl('div','cs-cm-stats-grid');
     const stat=(label,current,max,type)=>{
       const card=csCmEl('div','cs-cm-stat cs-cm-stat-'+type);
@@ -2575,7 +3218,7 @@ function csCmRender() {
       const attributes=csCmEl('div','cs-cm-attributes');attributes.append(csCmEl('h5','','◆ ATRIBUTOS'));
       const cells=csCmEl('div','cs-cm-attr-cells');
       for(const [label,key] of [['AGL','agl'],['FOR','for'],['INT','int'],['PRE','pre'],['VIG','vig']]){
-        const cell=csCmEl('div');cell.append(csCmEl('small','',label),csCmEl('strong','',Number(f[key])||0));cells.append(cell);
+        const cell=csCmEl('div');cell.append(csCmEl('small','',label),csCmEl('strong','',Number(f.atributos?.[key] ?? f[key])||0));cells.append(cell);
       }
       attributes.append(cells);detail.append(attributes);
     }
@@ -2590,6 +3233,7 @@ function csCmRender() {
       const plus=csCmEl('button','outline','＋ '+(type==='pv'?'CURA':'RECUPERAR'));plus.type='button';
       minus.onclick=()=>csCmChange(chosen,type,-Math.max(1,Math.min(9999,Math.trunc(Number(input.value)||1))));
       plus.onclick=()=>csCmChange(chosen,type,Math.max(1,Math.min(9999,Math.trunc(Number(input.value)||1))));
+      minus.disabled=salvandoCombateMestre||current<=0;plus.disabled=salvandoCombateMestre||current>=max;
       controls.append(input,minus,plus);row.append(controls);detail.append(row);
     };
     resource('pv','VIDA',Number(f?.pv??chosen.maxHp)||0);
@@ -2599,10 +3243,15 @@ function csCmRender() {
     const chips=csCmEl('div','cs-cm-chips');
     (chosen.conditions||[]).forEach((value,i)=>{const b=csCmEl('button','','× '+value);b.type='button';b.onclick=()=>{chosen.conditions.splice(i,1);csCmNote(chosen.name+': removeu '+value);csCmSave();csCmRender();};chips.append(b);});
     cond.append(chips);
-    const add=csCmEl('button','outline','＋ ADICIONAR CONDIÇÃO');add.type='button';add.onclick=()=>{const v=prompt('Nome da condição (ex.: Caído, Sangrando):');if(!v?.trim())return;chosen.conditions??=[];chosen.conditions.push(v.trim().slice(0,60));csCmNote(chosen.name+': '+v.trim().slice(0,60));csCmSave();csCmRender();};cond.append(add);detail.append(cond);
+    const add=csCmEl('button','outline','＋ ADICIONAR CONDIÇÃO');add.type='button';add.onclick=()=>{const v=prompt('Nome da condição (ex.: Caído, Sangrando):');if(!v?.trim())return;chosen.conditions??=[];chosen.conditions.push(v.trim().slice(0,60));csCmNote(chosen.name+': '+v.trim().slice(0,60));csCmSave();csCmRender();};cond.append(add);
+    if(campanhaCompartilhada.combatePublico?.automatico&&campanhaCompartilhada.papel==='mestre'){
+      const timed=csCmEl('form','cs-cm-inline-form'),nameLabel=csCmEl('label','','Condição temporária'),name=csCmEl('input');name.required=true;name.maxLength=60;name.placeholder='Ex.: Atordoado';nameLabel.append(name);
+      const durationLabel=csCmEl('label','','Rodadas'),duration=csCmEl('input');duration.type='number';duration.min='1';duration.max='99';duration.value='1';duration.required=true;durationLabel.append(duration);const send=csCmEl('button','outline','Aplicar por rodadas');send.type='submit';timed.append(nameLabel,durationLabel,send);
+      timed.onsubmit=async e=>{e.preventDefault();send.disabled=true;try{const r=await comandoCombateAutomatico('condicao',{item:chosen.id,nome:name.value,rodadas:Number(duration.value)});$('cs-cm-feedback').textContent=r.mensagem;}catch(err){$('cs-cm-feedback').textContent=err.message;send.disabled=false;}};cond.append(timed);
+    }detail.append(cond);
     const actions=csCmEl('div','cs-cm-detail-actions');
     if(f){const open=csCmEl('button','outline','ABRIR FICHA →');open.type='button';open.onclick=()=>abrirFicha(f.id);actions.append(open);}
-    const remove=csCmEl('button','outline','REMOVER DO COMBATE');remove.type='button';remove.onclick=()=>{if(!confirm('Remover '+chosen.name+' deste combate?'))return;const ix=csCm.items.findIndex(x=>x.id===chosen.id);csCm.items.splice(ix,1);if(ix<csCm.turn)csCm.turn--;csCm.turn=Math.max(0,Math.min(csCm.turn,csCm.items.length-1));csCm.selected=csCm.items[csCm.turn]?.id||null;csCmNote(chosen.name+' saiu do combate.');csCmSave();csCmRender();};actions.append(remove);detail.append(actions);
+    const remove=csCmEl('button','outline','REMOVER DO COMBATE');remove.type='button';remove.onclick=()=>{if(!confirm('Remover '+chosen.name+' deste combate?'))return;const ix=csCm.items.findIndex(x=>x.id===chosen.id);csCm.items.splice(ix,1);if(ix<csCm.turn)csCm.turn--;if(csCm.items.length&&ix===csCm.turn&&csCm.turn>=csCm.items.length){csCm.turn=0;csCm.round++;}csCm.turn=Math.max(0,Math.min(csCm.turn,csCm.items.length-1));csCm.selected=csCm.items[csCm.turn]?.id||null;csCmNote(chosen.name+' saiu do combate.');csCmSave();csCmRender();};actions.append(remove);detail.append(actions);
   }
   if(!csCm.log.length)log.append(csCmEl('p','cs-cm-empty','Nenhum acontecimento registrado.'));
   csCm.log.forEach(x=>{const p=csCmEl('p','');p.append(csCmEl('time','',x.at+'  '),csCmEl('span','',x.msg));log.append(p);});
@@ -2627,13 +3276,24 @@ $('cs-cm-form').onsubmit=e=>{
   csCm.items.push(item);if(!csCm.selected)csCm.selected=item.id;
   csCmNote(name+' entrou no combate.');$('cs-cm-dialog').close();csCmRender();
 };
-$('cs-cm-roll').onclick=()=>{
-  csCm.items.forEach(x=>{x.init=Math.floor(Math.random()*20)+1;});
+$('cs-cm-roll').onclick=async()=>{
+  if(campanhaCompartilhada.combatePublico?.automatico){
+    try{const r=await comandoCombateAutomatico('iniciativa',{});$('cs-cm-feedback').textContent=r.mensagem;}catch(e){$('cs-cm-feedback').textContent=e.message;}
+    return;
+  }
+  for(const x of csCm.items){const f=csCmSheet(x),agl=Math.max(0,Math.min(6,Number(f?.atributos?.agl??1))),n=agl===0?2:agl;const rolls=Array.from({length:n},()=>Math.floor(Math.random()*20)+1);x.init=(agl===0?Math.min(...rolls):Math.max(...rolls))+(Number(f?.pericias?.Iniciativa)||0);}
   csCm.items.sort((a,b)=>b.init-a.init);csCm.turn=0;csCm.round=1;csCm.selected=csCm.items[0]?.id||null;
-  csCmNote('Iniciativa rápida: 1d20 por combatente, sem modificadores. Edite o valor ao adicionar ou use a rolagem da ficha para regras completas.');csCmRender();
+  csCmNote('Iniciativa: Agilidade e treinamento em Iniciativa das fichas.');csCmRender();
 };
-$('cs-cm-next').onclick=()=>{
+$('cs-cm-prev').onclick=()=>{
+  if(!csCm.items.length||(csCm.round===1&&csCm.turn===0))return;
+  if(csCm.turn===0){csCm.round--;csCm.turn=csCm.items.length-1;}else csCm.turn--;
+  csCm.selected=csCm.items[csCm.turn].id;csCmNote('Retorno: rodada '+csCm.round+' · '+csCm.items[csCm.turn].name);csCmRender();
+};
+$('cs-cm-next').onclick=async()=>{
   if(!csCm.items.length)return;
+  if(campanhaCompartilhada.combatePublico?.automatico){try{const st=campanhaCompartilhada.combatePublico;const r=await comandoCombateAutomatico('passar',{ator:st.ordem?.[st.turno]?.sheetId});$('cs-cm-feedback').textContent=r.mensagem;}catch(e){$('cs-cm-feedback').textContent=e.message;}return;}
+
   csCm.turn++;if(csCm.turn>=csCm.items.length){csCm.turn=0;csCm.round++;}
   csCm.selected=csCm.items[csCm.turn].id;csCmNote('Rodada '+csCm.round+' · Turno de '+csCm.items[csCm.turn].name);csCmRender();
 };
@@ -2671,6 +3331,7 @@ $('cs-cm-open-dice').onclick=()=>{const target=document.querySelector('[data-aba
 $('cs-cm-clear-log').onclick=()=>{if(!confirm('Limpar registro do combate?'))return;csCm.log=[];csCmSave();csCmRender();};
 
 function atualizarPainelMestre() {
+  window.dispatchEvent(new Event('command-data-change'));
   csCmRender();
   if (!$('visao-mesa-personagens')) return;
   if (!$('painel-fichas-personagem').hidden) renderizarGaleriaFichas();
@@ -2708,15 +3369,19 @@ function chaveCampanhaCompartilhada() {
 }
 
 function mostrarFichasCompartilhadas(fichas) {
+  renderizarControleCombateJogador();
   const area = $('lista-fichas-compartilhadas');
+  if (!area) return;
   area.replaceChildren();
 
   if (!fichas.length) {
     const mensagem = document.createElement('p');
     mensagem.className = 'muted';
     mensagem.textContent = campanhaCompartilhada.codigo
-      ? 'Ainda não há fichas compartilhadas nesta campanha.'
-      : 'Crie uma campanha ou entre com um código para ver as fichas.';
+      ? (campanhaCompartilhada.papel === 'mestre'
+        ? 'Ainda não há fichas compartilhadas. Os jogadores podem criar uma ficha depois de entrar na campanha ou enviar uma ficha que já fizeram.'
+        : 'Você ainda não tem ficha compartilhada. Crie uma ficha enquanto estiver conectada à campanha ou envie uma ficha local pela lista de personagens.')
+      : 'O grupo ainda não tem fichas compartilhadas. Os jogadores podem criá-las após entrar pelo convite.';
     area.append(mensagem);
     atualizarPainelMestre();
     return;
@@ -2738,7 +3403,8 @@ function mostrarFichasCompartilhadas(fichas) {
     detalhes.append(nome, tipo);
     cartao.append(detalhes);
 
-    if (campanhaCompartilhada.papel === 'mestre') {
+    if (campanhaCompartilhada.papel === 'mestre' ||
+        (campanhaCompartilhada.papel === 'jogador' && ficha.tipo === 'pj' && ficha.ownerUid === auth.currentUser?.uid)) {
       cartao.append(botao('EDITAR', () => editarFichaCompartilhada(ficha)));
     }
 
@@ -2749,19 +3415,17 @@ function mostrarFichasCompartilhadas(fichas) {
         if (!confirm(`Excluir a ficha de ${ficha.titulo || 'Sem nome'}?`)) return;
 
         try {
-          await deleteDoc(doc(
-            db,
-            'campanhas',
-            campanhaCompartilhada.codigo,
-            'personagens',
-            ficha.id
-          ));
+          const { error } = await supabase.from('campaign_characters')
+            .delete()
+            .eq('campaign_id', campanhaCompartilhada.codigo)
+            .eq('id', ficha.id);
+          if (error) throw error;
           campanhaCompartilhada.fichas =
             campanhaCompartilhada.fichas.filter(item => item.id !== ficha.id);
           mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
         } catch (erro) {
           console.error('Não foi possível excluir a ficha compartilhada.', erro);
-          alert('Não foi possível excluir a ficha. Verifique as regras do Firestore.');
+          alert('Não foi possível excluir a ficha. Verifique a conexão com o Supabase.');
         }
       }));
     }
@@ -2772,11 +3436,18 @@ function mostrarFichasCompartilhadas(fichas) {
 }
 
 function editarFichaCompartilhada(ficha) {
+  const jogadorPodeEditar = campanhaCompartilhada.papel === 'jogador' &&
+    ficha.tipo === 'pj' && ficha.ownerUid === auth.currentUser?.uid;
+  if (campanhaCompartilhada.papel !== 'mestre' && !jogadorPodeEditar) {
+    alert('Você só pode editar a própria ficha de jogador.');
+    return;
+  }
   if (fichaUsaRegrasAntigas(ficha)) {
     alert('Esta ficha usa as regras antigas (CAR/PEC) e foi preservada. Para seguir as novas regras, crie uma nova ficha com PRE/VIG; você pode consultar a ficha antiga normalmente.');
     abrirFicha(ficha.id);
     return;
   }
+  ficha = valoresComPP(ficha, -1);
   personagemEditandoId = ficha.id;
   $('personagem-classe-base').value = ficha.classeBase || 'especialista';
   $('personagem-nex').value = String(ficha.nex ?? 5);
@@ -2791,6 +3462,7 @@ function editarFichaCompartilhada(ficha) {
   $('personagem-classe-personalizada').value = classeExiste ? '' : classeSalva;
   atualizarCampoClassePersonalizada();
   $('personagem-imagem').value = ficha.imagem || '';
+  renderizarPreviaImagemPersonagem();
   $('personagem-pv').value = ficha.pv ?? 20;
   $('personagem-pe').value = ficha.pe ?? 3;
   $('personagem-san').value = ficha.san ?? 20;
@@ -2800,6 +3472,8 @@ function editarFichaCompartilhada(ficha) {
   $('personagem-habilidades').value = Array.isArray(ficha.habilidades)
     ? ficha.habilidades.join('\n')
     : ficha.habilidades || '';
+  $('personagem-habilidades').readOnly = false;
+  atualizarHabilidadesEspecialidade();
 
   atributosInfo.forEach(([chave]) => {
     const valorSalvo = Number(ficha.atributos?.[chave]);
@@ -2822,14 +3496,29 @@ function editarFichaCompartilhada(ficha) {
 }
 
 async function salvarFichaCompartilhada(personagem) {
-  if (!campanhaCompartilhada.codigo || campanhaCompartilhada.papel !== 'mestre') {
-    throw Error('Apenas o mestre pode salvar fichas compartilhadas.');
+  const fichaExistente = campanhaCompartilhada.fichas.find(item => item.id === personagem.id);
+  const mestrePodeSalvar = campanhaCompartilhada.papel === 'mestre';
+  const jogadorPodeSalvar = campanhaCompartilhada.papel === 'jogador' &&
+    personagem.tipo === 'pj' && personagem.ownerUid === auth.currentUser?.uid &&
+    (!fichaExistente || (fichaExistente.tipo === 'pj' && fichaExistente.ownerUid === auth.currentUser?.uid));
+  if (!campanhaCompartilhada.codigo || (!mestrePodeSalvar && !jogadorPodeSalvar)) {
+    throw Error('Sem permissão para salvar esta ficha compartilhada.');
   }
 
-  await setDoc(
-    doc(db, 'campanhas', campanhaCompartilhada.codigo, 'personagens', personagem.id),
-    personagem
-  );
+  const payload = {
+    campaign_id: campanhaCompartilhada.codigo,
+    id: personagem.id,
+    owner_uid: personagem.ownerUid || null,
+    tipo: personagem.tipo === 'npc' ? 'npc' : 'pj',
+    data: personagem
+  };
+  const tabela = supabase.from('campaign_characters');
+  const gravacao = personagem.progression
+    ? tabela.update(payload).eq('campaign_id', payload.campaign_id).eq('id', payload.id)
+    : tabela.upsert(payload, {onConflict:'campaign_id,id'});
+  const { data: confirmacao, error } = await gravacao.select('id').single();
+  if (error) throw error;
+  if (!confirmacao?.id) throw Error('O banco não confirmou o salvamento da ficha. Tente novamente.');
 
   const indice = campanhaCompartilhada.fichas.findIndex(
     item => item.id === personagem.id
@@ -2839,28 +3528,28 @@ async function salvarFichaCompartilhada(personagem) {
   } else {
     campanhaCompartilhada.fichas[indice] = personagem;
   }
+  guardarCacheFichas(campanhaCompartilhada.codigo, campanhaCompartilhada.fichas);
   mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
 }
 
-async function ativarCampanhaCompartilhada(codigo) {
+async function ativarCampanhaCompartilhada(codigo, { enviarFichasLocais = true } = {}) {
   if (campanhaCompartilhada.pararEscuta) {
     campanhaCompartilhada.pararEscuta();
   }
 
-  const membroRef = doc(
-    db,
-    'campanhas',
-    codigo,
-    'membros',
-    auth.currentUser.uid
-  );
-  const membroSnap = await getDoc(membroRef);
+  const { data: membro, error: erroMembro } = await supabase
+    .from('campaign_members')
+    .select('role, campaigns(title)')
+    .eq('campaign_id', codigo)
+    .eq('user_id', auth.currentUser.uid)
+    .maybeSingle();
+  if (erroMembro) throw erroMembro;
 
-  if (!membroSnap.exists()) {
+  if (!membro) {
     throw Error('Esta conta não está vinculada à campanha.');
   }
 
-  const papel = membroSnap.data().papel;
+  const papel = membro.role;
   if (!['mestre', 'jogador'].includes(papel)) {
     throw Error('O perfil desta conta não tem uma função válida na campanha.');
   }
@@ -2868,112 +3557,350 @@ async function ativarCampanhaCompartilhada(codigo) {
   campanhaCompartilhada = {
     codigo,
     papel,
-    fichas: [],
+    titulo: membro.campaigns?.title,
+    fichas: (() => {
+      try { return (lerListaSalva(chaveCacheFichas(codigo)) || []).filter(f => papel === 'mestre' || (f.tipo === 'pj' && f.ownerUid === auth.currentUser?.uid)); } catch { return []; }
+    })(),
     pararEscuta: null
   };
+  guardarCacheFichas(codigo, campanhaCompartilhada.fichas);
+  atualizarConviteCampanha();
+  arquivoPainel.sync();
   localStorage.setItem(chaveCampanhaCompartilhada(), codigo);
-  $('compartilhamento-status').textContent =
-    `Campanha conectada · ${papel === 'mestre' ? 'Mestre' : 'Jogador'} · Código: ${codigo}`;
-  mostrarFichasCompartilhadas([]);
+  mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
 
-  const fichasRef = collection(db, 'campanhas', codigo, 'personagens');
-  const consulta = papel === 'mestre'
-    ? fichasRef
-    : query(fichasRef, where('tipo', '==', 'pj'));
-
-  campanhaCompartilhada.pararEscuta = onSnapshot(
-    consulta,
-    snapshot => {
-      campanhaCompartilhada.fichas = snapshot.docs.map(item => ({
-        ...item.data(),
-        id: item.id
-      }));
-      mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
-
-      if (personagemAberto) {
-        const atualizado = campanhaCompartilhada.fichas.find(
-          item => item.id === personagemAberto
-        );
-        if (atualizado) abrirFicha(atualizado.id);
-      }
-    },
-    erro => {
-      console.error('Não foi possível carregar as fichas compartilhadas.', erro);
-      $('compartilhamento-status').textContent =
-        'Falha ao carregar fichas. Confira a conexão e as regras do Firestore.';
+  const recarregarFichas = async () => {
+    let consulta = supabase.from('campaign_characters')
+      .select('id,data,tipo,owner_uid')
+      .eq('campaign_id', codigo);
+    if (papel === 'jogador') consulta = consulta.eq('tipo', 'pj').eq('owner_uid', auth.currentUser.uid);
+    const { data, error } = await consulta;
+    if (error) throw error;
+    campanhaCompartilhada.fichas = (data || []).map(linha => ({
+      ...linha.data,
+      id: linha.id,
+      tipo: linha.tipo,
+      ...(linha.owner_uid ? { ownerUid: linha.owner_uid } : {})
+    }));
+    guardarCacheFichas(codigo, campanhaCompartilhada.fichas);
+    mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
+    if (personagemAberto) {
+      const atualizado = campanhaCompartilhada.fichas.find(item => item.id === personagemAberto);
+      if (atualizado) abrirFicha(atualizado.id);
     }
-  );
+  };
+
+  const canal = supabase.channel(`campanha-fichas-${codigo}-${auth.currentUser.uid}`)
+    .on('postgres_changes', {
+      event: '*', schema: 'public', table: 'campaign_characters',
+      filter: `campaign_id=eq.${codigo}`
+    }, () => {
+      recarregarFichas().catch(erro => {
+        console.error('Não foi possível atualizar as fichas compartilhadas.', erro);
+      });
+    })
+    .on('postgres_changes', {
+      event: '*', schema: 'public', table: 'character_progression',
+      filter: `campaign_id=eq.${codigo}`
+    }, () => {
+      if (campanhaCompartilhada.codigo !== codigo) return;
+      if (!$('tela-ficha').hidden && !$('aba-progressao').hidden) progressao.ficha();
+      if (!$('tela-mestre').hidden && !$('master-panel-progressao').hidden) progressao.mestre();
+    })
+    .subscribe(estado => {
+      if (estado === 'CHANNEL_ERROR' || estado === 'TIMED_OUT') {
+        console.error('Não foi possível conectar a atualização em tempo real do Supabase.');
+      }
+    });
+  campanhaCompartilhada.pararEscuta = () => { void supabase.removeChannel(canal); };
+  await recarregarFichas();
+
+  // When a player links an existing account to the campaign, send their own
+  // locally saved investigator sheets once so the GM can see them immediately.
+  let fichasCompartilhadasAgora = 0;
+  if (enviarFichasLocais && papel === 'jogador' && auth.currentUser?.uid) {
+    const idsJaNaCampanha = new Set(campanhaCompartilhada.fichas.map(ficha => ficha.id));
+    const fichasLocais = carregar('personagens').filter(ficha =>
+      ficha.tipo !== 'npc' && ficha.id && !idsJaNaCampanha.has(ficha.id)
+    );
+    if (fichasLocais.length) {
+      const linhas = fichasLocais.map(ficha => {
+        const fichaJogador = { ...ficha, tipo: 'pj', ownerUid: auth.currentUser.uid };
+        return {
+          campaign_id: codigo,
+          id: ficha.id,
+          owner_uid: auth.currentUser.uid,
+          tipo: 'pj',
+          data: fichaJogador
+        };
+      });
+      const { error } = await supabase.from('campaign_characters')
+        .upsert(linhas, { onConflict: 'campaign_id,id' });
+      if (error) {
+        console.error('Não foi possível compartilhar as fichas locais ao entrar na campanha.', error);
+        $('compartilhamento-status-jogador').textContent =
+          'Você entrou, mas não foi possível enviar suas fichas antigas. Abra a lista de personagens e toque em “Enviar à campanha”.';
+      } else {
+        fichasCompartilhadasAgora = linhas.length;
+        await recarregarFichas();
+      }
+    }
+  }
+  return fichasCompartilhadasAgora;
 }
 
-$('criar-campanha-compartilhada').onclick = async () => {
-  if (!auth.currentUser) {
-    $('compartilhamento-status').textContent = 'Entre na conta antes de criar uma campanha.';
-    return;
+function atualizarConviteCampanha() {
+  const painel = $('campaign-tab-invite-panel');
+  if (!painel) return;
+  const mestreConectado = campanhaCompartilhada.papel === 'mestre' && Boolean(campanhaCompartilhada.codigo);
+  painel.hidden = !mestreConectado;
+  $('remover-campanha').hidden = !mestreConectado;
+  $('criar-campanha-compartilhada').disabled = mestreConectado;
+  $('criar-campanha-compartilhada').hidden = mestreConectado;
+  if (mestreConectado) {
+    const linkConvite = new URL(window.location.pathname, window.location.origin);
+    linkConvite.searchParams.set('convite', campanhaCompartilhada.codigo);
+    $('campaign-tab-code-value').value = campanhaCompartilhada.codigo;
+    $('campaign-tab-invite-value').value = linkConvite.toString();
+    $('campaign-tab-invite-status').textContent = 'Código gerado automaticamente. Compartilhe o link com os jogadores para eles entrarem na campanha.';
+    $('compartilhamento-status').textContent = 'Campanha compartilhada ativa.';
   }
+}
 
-  const campanhaLocal = carregar('campanha')[0];
-  const titulo = $('campanha-nome').value.trim() || campanhaLocal?.titulo;
+$('remover-campanha').onclick = async () => {
+  const grupo = campanhaCompartilhada;
+  const usuario = auth.currentUser?.uid;
+  const botao = $('remover-campanha');
+  const status = $('compartilhamento-status');
+  if (!usuario || grupo.papel !== 'mestre' || !grupo.codigo || botao.disabled) return;
 
-  if (!titulo) {
-    $('compartilhamento-status').textContent =
-      'Informe e salve o nome da campanha antes de criar o compartilhamento.';
-    return;
-  }
+  const identificacao = grupo.codigo.slice(-4);
+  if (!confirm(`Remover a campanha com código final ${identificacao}? O convite, os vínculos dos jogadores, as fichas e os registros compartilhados serão apagados permanentemente. As fichas salvas localmente continuam no navegador.`)) return;
 
-  const aleatorio = new Uint8Array(8);
-  crypto.getRandomValues(aleatorio);
-  const codigo = Array.from(aleatorio, byte =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
-
+  botao.disabled = true;
   try {
-    const lote = writeBatch(db);
-    lote.set(doc(db, 'campanhas', codigo), {
-      titulo,
-      descricao: $('campanha-descricao').value.trim() || campanhaLocal?.descricao || '',
-      ownerUid: auth.currentUser.uid,
-      inviteCode: codigo,
-      criadaEm: new Date().toISOString()
-    });
-    lote.set(doc(
-      db,
-      'campanhas',
-      codigo,
-      'membros',
-      auth.currentUser.uid
-    ), {
-      papel: 'mestre'
-    });
-    await lote.commit();
-    await ativarCampanhaCompartilhada(codigo);
+    const { data, error } = await supabase.from('campaigns').delete()
+      .eq('id', grupo.codigo).eq('owner_uid', usuario).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw Error('Campanha indisponível ou sem permissão para remover.');
+    if (auth.currentUser?.uid !== usuario || campanhaCompartilhada !== grupo) return;
+
+    grupo.pararEscuta?.();
+    localStorage.removeItem(chaveCampanhaCompartilhada());
+    localStorage.removeItem(chaveCacheFichas(grupo.codigo));
+    await restaurarCampanhaCompartilhada();
+    arquivoPainel.sync();
+    status.textContent = 'Campanha removida.';
+    void listarCampanhasDaConta();
   } catch (erro) {
-    console.error('Não foi possível criar a campanha compartilhada.', erro);
-    $('compartilhamento-status').textContent =
-      'Falha ao criar. Ative o Cloud Firestore e publique as regras de firestore.rules.';
+    console.error('Não foi possível remover a campanha.', erro);
+    status.textContent = 'Não foi possível remover a campanha. Atualize a página e tente novamente.';
+  } finally {
+    botao.disabled = false;
   }
 };
 
-$('form-entrar-campanha').onsubmit = async e => {
-  e.preventDefault();
+$('campaign-tab-copy-invite').onclick = async () => {
+  const campo = $('campaign-tab-invite-value');
+  const status = $('campaign-tab-invite-status');
+  try {
+    await navigator.clipboard.writeText(campo.value);
+    status.textContent = 'Link de convite copiado. Envie-o aos jogadores.';
+  } catch {
+    campo.select();
+    document.execCommand('copy');
+    status.textContent = 'Link selecionado e copiado.';
+  }
+};
 
-  const codigo = $('codigo-campanha').value.trim().toLowerCase();
-  if (!/^[a-f0-9]{16}$/.test(codigo)) {
-    $('compartilhamento-status').textContent =
-      'O código deve ter 16 caracteres hexadecimais.';
+$('campaign-tab-copy-code').onclick = async () => {
+  const campo = $('campaign-tab-code-value');
+  const status = $('campaign-tab-invite-status');
+  try {
+    await navigator.clipboard.writeText(campo.value);
+    status.textContent = 'Código do grupo copiado.';
+  } catch {
+    campo.select();
+    document.execCommand('copy');
+    status.textContent = 'Código selecionado e copiado.';
+  }
+};
+
+$('criar-campanha-compartilhada').onclick = async () => {
+  if (!auth.currentUser) {
+    $('compartilhamento-status').textContent = 'Entre na sua conta para criar a campanha compartilhada.';
     return;
   }
-
+  const campanhaLocal = carregar('campanha')[0];
+  const titulo = $('campanha-nome').value.trim() || campanhaLocal?.titulo;
+  if (!titulo) {
+    $('player-campaign-settings').open = true;
+    $('campanha-nome').focus();
+    $('compartilhamento-status').textContent = 'Preencha o nome da campanha para gerar o convite.';
+    return;
+  }
+  const descricao = $('campanha-descricao').value.trim() || campanhaLocal?.descricao || '';
+  const campanhaAtualizada = {
+    id: campanhaLocal?.id || id(),
+    titulo,
+    descricao
+  };
+  if (!salvar('campanha', [campanhaAtualizada])) {
+    $('compartilhamento-status').textContent = 'Não foi possível salvar os dados desta campanha neste navegador.';
+    return;
+  }
+  mostrarCampanha();
+  const aleatorio = new Uint8Array(8);
+  crypto.getRandomValues(aleatorio);
+  const codigo = Array.from(aleatorio, byte => byte.toString(16).padStart(2, '0')).join('');
+  const botao = $('criar-campanha-compartilhada');
+  botao.disabled = true;
+  $('compartilhamento-status').textContent = 'Criando a campanha e preparando o convite…';
   try {
-    await setDoc(
-      doc(db, 'campanhas', codigo, 'membros', auth.currentUser.uid),
-      { papel: 'jogador', inviteCode: codigo }
-    );
+    const { error } = await supabase.rpc('create_campaign', {
+      p_campaign_id: codigo,
+      p_title: titulo,
+      p_description: descricao
+    });
+    if (error) throw error;
     await ativarCampanhaCompartilhada(codigo);
-    $('form-entrar-campanha').reset();
   } catch (erro) {
-    console.error('Não foi possível entrar na campanha compartilhada.', erro);
-    $('compartilhamento-status').textContent =
-      'Não foi possível entrar. Confira o código, a conexão e as regras do Firestore.';
+    console.error('Não foi possível criar a campanha compartilhada.', erro);
+    const campanhaFoiCriada = campanhaCompartilhada.papel === 'mestre' && campanhaCompartilhada.codigo === codigo;
+    if (!campanhaFoiCriada) {
+      $('compartilhamento-status').textContent = erro.message
+        ? `Não foi possível criar o convite: ${erro.message}`
+        : 'Falha ao criar a campanha compartilhada. Verifique a conexão e tente novamente.';
+      botao.disabled = false;
+    } else {
+      $('campaign-tab-invite-panel').hidden = false;
+      const linkConvite = new URL(window.location.pathname, window.location.origin);
+      linkConvite.searchParams.set('convite', codigo);
+      $('campaign-tab-code-value').value = codigo;
+      $('campaign-tab-invite-value').value = linkConvite.toString();
+      $('campaign-tab-invite-status').textContent = 'Código gerado automaticamente. Compartilhe o link com os jogadores para eles entrarem na campanha.';
+    }
+  }
+};
+
+async function entrarNaCampanhaComoJogador(codigo, status = $('compartilhamento-status-jogador')) {
+  if (!auth.currentUser) {
+    status.textContent = 'Entre na sua conta antes de vincular a campanha.';
+    return false;
+  }
+  codigo = String(codigo || '').trim().toLowerCase();
+  if (!/^[a-f0-9]{16}$/.test(codigo)) {
+    status.textContent = 'Este link de convite não é válido. Peça ao mestre um novo link.';
+    return false;
+  }
+  status.textContent = 'Entrando na campanha…';
+  try {
+    const { error } = await supabase.rpc('join_campaign', { p_campaign_id: codigo });
+    if (error) {
+      if (error.code === 'P0002') throw Error('A campanha deste convite não foi encontrada. Peça ao mestre um novo link.');
+      throw error;
+    }
+    const fichasEnviadas = await ativarCampanhaCompartilhada(codigo);
+    status.textContent = fichasEnviadas
+      ? fichasEnviadas === 1
+        ? '1 ficha sua apareceu para o mestre. Você entrou na campanha.'
+        : `${fichasEnviadas} fichas suas apareceram para o mestre. Você entrou na campanha.`
+      : 'Você entrou na campanha. Suas fichas criadas ou salvas nela aparecerão para o mestre.';
+    selecionarVisaoMestre('jogadores');
+    selecionarAbaVisaoJogadores('records');
+    return true;
+  } catch (erro) {
+    console.error('Não foi possível entrar na campanha.', erro);
+    status.textContent = erro.message || 'Não foi possível entrar. Confira se o link de convite ainda está ativo.';
+    return false;
+  }
+}
+
+$('central-campaign-join-form').onsubmit = async e => {
+  e.preventDefault();
+  const input = $('central-campaign-code');
+  const status = $('central-campaign-join-status');
+  const codigo = input.value.trim().toLowerCase();
+  if (campanhaCompartilhada.papel === 'mestre' && campanhaCompartilhada.codigo === codigo) {
+    status.textContent = 'Esta campanha já está conectada à sua conta como mestre. Compartilhe o código com os jogadores.';
+    return;
+  }
+  const botao = e.currentTarget.querySelector('button[type="submit"]');
+  botao.disabled = true;
+  const entrou = await entrarNaCampanhaComoJogador(codigo, status);
+  botao.disabled = false;
+  if (entrou) {
+    abrirTela('tela-mestre');
+    selecionarAbaMestre('fichas');
+    selecionarVisaoMestre('jogadores');
+  }
+};
+
+async function processarConvitePendente() {
+  const codigo = localStorage.getItem(chaveConvitePendente);
+  if (!codigo || !auth.currentUser) return { tentou: false, entrou: false };
+  const status = $('compartilhamento-status-jogador');
+  const entrou = await entrarNaCampanhaComoJogador(codigo, status);
+  if (!entrou) {
+    if (/campanha deste convite não foi encontrada/i.test(status.textContent)) {
+      localStorage.removeItem(chaveConvitePendente);
+      history.replaceState({}, '', window.location.pathname);
+    }
+    return { tentou: true, entrou: false };
+  }
+  localStorage.removeItem(chaveConvitePendente);
+  history.replaceState({}, '', window.location.pathname);
+  return { tentou: true, entrou: true };
+};
+
+async function listarCampanhasDaConta() {
+  const usuario = auth.currentUser?.uid;
+  const form = $('linked-campaign-form');
+  if (!usuario) {
+    form.hidden = true;
+    return;
+  }
+  const { data, error } = await supabase.from('campaign_members')
+    .select('campaign_id, role, campaigns(title)')
+    .eq('user_id', usuario);
+  if (auth.currentUser?.uid !== usuario) return;
+  if (error) {
+    console.error('Não foi possível listar as campanhas da conta.', error);
+    return;
+  }
+  const seletor = $('linked-campaign');
+  seletor.replaceChildren(new Option('Escolha uma campanha', ''));
+  for (const grupo of data || []) {
+    const nome = grupo.campaigns?.title || 'Campanha';
+    seletor.add(new Option(
+      `${nome} · ${grupo.role === 'mestre' ? 'Mestre' : 'Jogador'} · final ${grupo.campaign_id.slice(-4)}`,
+      grupo.campaign_id
+    ));
+  }
+  seletor.value = campanhaCompartilhada.codigo;
+  if (seletor.selectedIndex < 0) seletor.selectedIndex = 0;
+  form.hidden = !data?.length;
+}
+
+$('linked-campaign-form').onsubmit = async evento => {
+  evento.preventDefault();
+  const botao = evento.currentTarget.querySelector('button');
+  const status = $('linked-campaign-status');
+  const codigo = $('linked-campaign').value;
+  if (!codigo || botao.disabled) return;
+  botao.disabled = true;
+  status.textContent = 'Carregando fichas da campanha…';
+  try {
+    await ativarCampanhaCompartilhada(codigo, { enviarFichasLocais: false });
+    abrirTela('tela-mestre');
+    selecionarAbaMestre('fichas');
+    selecionarVisaoMestre(campanhaCompartilhada.papel === 'mestre' ? 'mestre' : 'jogadores');
+    status.textContent = '';
+  } catch (erro) {
+    console.error('Não foi possível abrir a campanha.', erro);
+    status.textContent = 'Não foi possível carregar a campanha. Tente novamente.';
+  } finally {
+    botao.disabled = false;
   }
 };
 
@@ -2986,16 +3913,16 @@ async function restaurarCampanhaCompartilhada() {
       fichas: [],
       pararEscuta: null
     };
+    atualizarConviteCampanha();
+    $('criar-campanha-compartilhada').disabled = false;
     mostrarFichasCompartilhadas([]);
     return;
   }
 
   try {
-    await ativarCampanhaCompartilhada(codigo);
+    await ativarCampanhaCompartilhada(codigo, { enviarFichasLocais: false });
   } catch (erro) {
     console.error('Não foi possível restaurar a campanha compartilhada.', erro);
-    $('compartilhamento-status').textContent =
-      'Não foi possível abrir a campanha compartilhada desta conta.';
   }
 }
 
@@ -3609,14 +4536,29 @@ function inicializarCenarioDados3D() {
       alpha: true
     });
     cenarioDados3D.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    cenarioDados3D.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    cenarioDados3D.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    cenarioDados3D.renderer.toneMappingExposure = 1.15;
+    cenarioDados3D.renderer.shadowMap.enabled = true;
+    cenarioDados3D.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     cenarioDados3D.renderer.domElement.className = 'dice-three-canvas';
     cenarioDados3D.renderer.domElement.setAttribute('aria-hidden', 'true');
     cenarioDados3D.palco.appendChild(cenarioDados3D.renderer.domElement);
 
-    cenarioDados3D.cena.add(new THREE.HemisphereLight(0xffe5d0, 0x2a0808, 2.1));
+    cenarioDados3D.cena.add(new THREE.HemisphereLight(0xffedf1, 0x160b18, 1.65));
 
-    const luzPrincipal = new THREE.DirectionalLight(0xffd6bd, 3.1);
+    const luzPrincipal = new THREE.DirectionalLight(0xfff1e8, 3.4);
     luzPrincipal.position.set(-4, 9, 7);
+    luzPrincipal.castShadow = true;
+    luzPrincipal.shadow.mapSize.set(1024, 1024);
+    luzPrincipal.shadow.camera.left = -14;
+    luzPrincipal.shadow.camera.right = 14;
+    luzPrincipal.shadow.camera.top = 14;
+    luzPrincipal.shadow.camera.bottom = -14;
+    luzPrincipal.shadow.bias = -0.001;
+    const luzRecorte = new THREE.DirectionalLight(0xc7d9ff, 1.8);
+    luzRecorte.position.set(3, 4, -6);
+    cenarioDados3D.cena.add(luzRecorte);
     cenarioDados3D.cena.add(luzPrincipal);
 
     const luzVermelha = new THREE.PointLight(0xc52c2c, 70);
@@ -3633,6 +4575,7 @@ function inicializarCenarioDados3D() {
         depthWrite: false
       })
     );
+    piso.receiveShadow = true;
     piso.rotation.x = -Math.PI / 2;
     piso.position.y = -1.52;
     cenarioDados3D.cena.add(piso);
@@ -3816,33 +4759,36 @@ function adicionarNumerosFacesDado3D(grupo, geometria, lados) {
 
     const texto = numeros[indice % numeros.length];
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
+    canvas.width = 512;
+    canvas.height = 512;
     const contexto = canvas.getContext('2d');
     if (!contexto) throw new Error('Não foi possível criar os números das faces 3D.');
 
-    let tamanhoFonte = 184;
-    contexto.font = `bold ${tamanhoFonte}px Georgia`;
+    contexto.scale(2, 2);
+    let tamanhoFonte = 156;
+    contexto.font = `600 ${tamanhoFonte}px Arial`;
     while (contexto.measureText(texto).width > 220) {
       tamanhoFonte -= 8;
-      contexto.font = `bold ${tamanhoFonte}px Georgia`;
+      contexto.font = `600 ${tamanhoFonte}px Arial`;
     }
     contexto.textAlign = 'center';
     contexto.textBaseline = 'middle';
     contexto.lineJoin = 'round';
     contexto.shadowColor = '#000';
-    contexto.shadowBlur = 12;
-    contexto.shadowOffsetY = 5;
-    contexto.lineWidth = 22;
+    contexto.shadowBlur = 5;
+    contexto.shadowOffsetY = 2;
+    contexto.lineWidth = 9;
     contexto.strokeStyle = '#100608';
     contexto.strokeText(texto, 128, 130);
-    contexto.lineWidth = 12;
-    contexto.strokeStyle = corDetalhe.getStyle();
+    contexto.lineWidth = 3;
+    contexto.strokeStyle = '#ffd4df';
     contexto.strokeText(texto, 128, 130);
     contexto.fillStyle = '#fffdf7';
     contexto.fillText(texto, 128, 130);
 
     const textura = new THREE.CanvasTexture(canvas);
+    textura.colorSpace = THREE.SRGBColorSpace;
+    textura.anisotropy = Math.min(4, cenarioDados3D.renderer.capabilities.getMaxAnisotropy());
     const numero = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
@@ -3860,7 +4806,7 @@ function adicionarNumerosFacesDado3D(grupo, geometria, lados) {
     numero.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), face.normal);
     numero.renderOrder = 2;
     grupo.add(numero);
-    rotulos.push({ sprite: numero, normal: face.normal });
+    rotulos.push({ sprite: numero, normal: face.normal, valor: Number(texto) });
   });
   return rotulos;
 }
@@ -3964,18 +4910,20 @@ function criarObjetoDado3D(rolagem, indice, total) {
   const paleta = paletaAtualDados(rolagem.lados);
   const corAresta = new THREE.Color(paleta.destaque);
   const material = new THREE.MeshPhysicalMaterial({
-    color: corAresta.clone().lerp(new THREE.Color(0x171113), 0.42),
-    metalness: 0.2,
-    roughness: 0.32,
+    color: corAresta.clone().lerp(new THREE.Color(0x240d19), 0.26),
+    metalness: 0.38,
+    roughness: 0.25,
     flatShading: true,
     side: THREE.DoubleSide,
     bumpMap: criarTexturaGranuladaDado3D(),
-    bumpScale: 0.025,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.24,
+    bumpScale: 0.008,
+    clearcoat: 1,
+    clearcoatRoughness: 0.15,
     emissive: corAresta.clone().multiplyScalar(0.12)
   });
   const malha = new THREE.Mesh(geometria, material);
+  malha.castShadow = true;
+  malha.receiveShadow = true;
   grupo.add(malha);
 
   const arestas = new THREE.LineSegments(
@@ -3983,12 +4931,18 @@ function criarObjetoDado3D(rolagem, indice, total) {
     new THREE.LineBasicMaterial({
       color: corAresta.clone().lerp(new THREE.Color(0xffffff), 0.24),
       transparent: true,
-      opacity: 0.92
+      opacity: 0.55
     })
   );
   grupo.add(arestas);
   const numerosFaces = adicionarNumerosFacesDado3D(grupo, geometria, rolagem.lados);
 
+  const faceResultado = numerosFaces.find(face => face.valor === rolagem.valor);
+  const orientacaoFinal = new THREE.Quaternion();
+  if (faceResultado) {
+    const direcaoLeitura = cenarioDados3D.camera.position.clone().normalize();
+    orientacaoFinal.setFromUnitVectors(faceResultado.normal, direcaoLeitura);
+  }
   const textura = criarTexturaDado3D(`D${rolagem.lados}`);
   const rotulo = new THREE.Sprite(new THREE.SpriteMaterial({
     map: textura,
@@ -4025,6 +4979,7 @@ function criarObjetoDado3D(rolagem, indice, total) {
     sombra,
     rotulo,
     numerosFaces,
+    orientacaoFinal,
     baseX,
     baseZ,
     inicioX: (Math.random() - 0.5) * 2.4,
@@ -4078,6 +5033,7 @@ function animarDadosCenario3D() {
   if (MOVIMENTO_REDUZIDO) {
     cenarioDados3D.objetos.forEach(dado => {
       dado.grupo.position.set(dado.baseX, -0.45, dado.baseZ);
+      dado.grupo.quaternion.copy(dado.orientacaoFinal);
       atualizarVisibilidadeNumerosDado3D(dado);
     });
     cenarioDados3D.renderer.render(cenarioDados3D.cena, cenarioDados3D.camera);
@@ -4094,9 +5050,9 @@ function animarDadosCenario3D() {
 
       cenarioDados3D.objetos.forEach(dado => {
         const envelope = 1 - progresso;
-        const quique = Math.abs(Math.sin(progresso * 4 * Math.PI + dado.fase)) *
-          envelope * envelope * 1.05;
-        const arco = Math.sin(progresso * Math.PI) * 1.2;
+        const quique = Math.abs(Math.sin(progresso * 5 * Math.PI)) *
+          envelope * envelope * 0.8;
+        const arco = Math.sin(Math.min(1, progresso / 0.65) * Math.PI) * envelope * 1.4;
         dado.grupo.position.set(
           dado.baseX + dado.inicioX * envelope +
             Math.sin(progresso * 9 + dado.fase) * 0.22 * envelope,
@@ -4109,6 +5065,10 @@ function animarDadosCenario3D() {
           dado.rotacao.y + dado.giro.y * ease,
           dado.rotacao.z + dado.giro.z * ease
         );
+        // Aterrissagem suave: a face visível termina no resultado sorteado.
+        const assentamento = Math.max(0, Math.min(1, (progresso - 0.65) / 0.35));
+        const suave = assentamento * assentamento * (3 - 2 * assentamento);
+        dado.grupo.quaternion.slerp(dado.orientacaoFinal, suave);
         atualizarVisibilidadeNumerosDado3D(dado);
         dado.rotulo.material.opacity = Math.max(0.35, ease);
         dado.sombra.material.opacity = 0.12 + (1 - Math.min(1, arco)) * 0.25;
@@ -4491,8 +5451,16 @@ document.querySelectorAll('[data-dado]').forEach(botao => {
    ESTADO DO LOGIN
 ========================================== */
 
-onAuthStateChanged(auth, async usuario => {
+onAuthStateChanged(auth, async (usuario, eventoAuth) => {
+  if (eventoAuth === 'PASSWORD_RECOVERY') {
+    aguardandoNovaSenha = true;
+    mostrarFormulario('novaSenha');
+    mostrarTela('login');
+    return;
+  }
+  if (aguardandoNovaSenha) return;
   if (usuario) {
+    migrarDadosLocaisFirebase(usuario);
     $('welcome-message').textContent =
       `Bem-vindo, ${usuario.displayName || 'Investigador'}. ` +
       'Selecione uma área para começar.';
@@ -4503,10 +5471,16 @@ onAuthStateChanged(auth, async usuario => {
     mostrarCampanha();
     mostrarRegistros('objetivos', 'lista-objetivos');
     await restaurarCampanhaCompartilhada();
+    const resultadoConvite = await processarConvitePendente();
     atualizarPainelMestre();
 
     voltarPainel();
     mostrarTela('app');
+    if (resultadoConvite.tentou) {
+      abrirTela('tela-mestre');
+      selecionarAbaMestre('fichas');
+      if (resultadoConvite.entrou) selecionarVisaoMestre('jogadores');
+    }
   } else {
     if (campanhaCompartilhada.pararEscuta) {
       campanhaCompartilhada.pararEscuta();
@@ -4525,93 +5499,769 @@ onAuthStateChanged(auth, async usuario => {
 
 $('logout-button').onclick = async () => {
   try {
-    await signOut(auth);
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
   } catch {
     alert('Não foi possível sair da conta.');
   }
 };
-function painelEvolucao(ficha,area){
- area.replaceChildren();
- const e=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n;};
- const ev=ficha.evolucao||{pp:0,historico:[],usos:{}};
- const compartilhada=campanhaCompartilhada.fichas.some(f=>f.id===ficha.id);
- const pode=!compartilhada||campanhaCompartilhada.papel==='mestre';
- area.append(e('h3','◈ EVOLUÇÃO'),e('p','PP disponíveis: '+ev.pp),e('p',compartilhada?'Somente o mestre pode aprovar mudanças.':'Ficha local: alterações pelo responsável neste navegador.'));
- const status=e('p','');area.append(status);
- let ocupado=false;
- async function aplicar(custo,descricao,mutar){
- if(!pode||ocupado)return;ocupado=true;
- try{
- const lista=carregar('personagens');
- const original=compartilhada?campanhaCompartilhada.fichas.find(f=>f.id===ficha.id):lista.find(f=>f.id===ficha.id);
- if(!original)throw Error('Ficha não encontrada.');
- const f=JSON.parse(JSON.stringify(original));
- f.evolucao ||= {pp:0,historico:[],usos:{}};
- if(f.evolucao.pp<custo)throw Error('PP insuficientes.');
- mutar(f);f.evolucao.pp-=custo;
- f.evolucao.historico.push({texto:descricao,data:new Date().toISOString()});
- if(compartilhada)await salvarFichaCompartilhada(f);
- else{lista[lista.findIndex(x=>x.id===f.id)]=f;if(!salvar('personagens',lista))throw Error('Falha ao salvar.');}
- if(!$('tela-ficha').hidden&&personagemAberto===f.id)abrirFicha(f.id);
- atualizarPainelMestre();
- if(area.isConnected)painelEvolucao(f,area);
- }catch(err){status.textContent=err.message;}finally{ocupado=false;}
- }
- function botao(t,fn){const b=e('button',t);b.type='button';b.className='outline';b.style.margin='4px';b.onclick=fn;area.append(b);}
- if(pode){
- botao('Conceder PP',()=>{const n=Number(prompt('Quantidade de PP:'));if(Number.isInteger(n)&&n>0&&n<=1000)aplicar(-n,'Recompensa: +'+n+' PP',()=>{});});
- botao('Treinamento / conquista',()=>{const t=prompt('Descrição:');if(t?.trim())aplicar(0,t.trim(),()=>{});});
- if(fichaUsaRegrasAntigas(ficha)){
- botao('Atributo +1 (5 PP)',()=>{const k=prompt('Atributo: '+Object.keys(ficha.atributos||{}).join(', '));if(!Object.hasOwn(ficha.atributos||{},k))return;aplicar(5,'Atributo '+k+' +1',f=>{if(Number(f.atributos[k])>=5)throw Error('Limite de 5 atingido.');f.atributos[k]=Number(f.atributos[k])+1;});});
- for(const k of ['pv','san','pe'])botao(k.toUpperCase()+' máximo +1 (2 PP)',()=>aplicar(2,k.toUpperCase()+' máximo +1',f=>{f[k]=Number(f[k]||0)+1;}));
- botao('Evoluir perícia (1 ou 2 PP)',()=>{const n=prompt('Nome exato: '+periciasRPGLegado.map(p=>p[0]).join(', '));if(!periciasRPGLegado.some(p=>p[0]===n))return;const v=Number(ficha.pericias?.[n]||0);if(v>=15)return;aplicar(v?2:1,'Perícia: '+n,f=>{f.pericias||={};f.pericias[n]=Math.min(15,Number(f.pericias[n]||0)+5);});});
- botao('Habilidade (3 PP)',()=>{const t=prompt('Nome e efeito aprovado:');if(t?.trim())aplicar(3,'Habilidade: '+t.trim(),f=>{f.habilidades=Array.isArray(f.habilidades)?f.habilidades:String(f.habilidades||'').split(/\r?\n/).filter(Boolean);f.habilidades.push(t.trim());});});
- botao('Validar uso de perícia',()=>{const n=prompt('Nome exato: '+periciasRPGLegado.map(p=>p[0]).join(', '));if(!periciasRPGLegado.some(p=>p[0]===n))return;aplicar(0,'Uso validado: '+n,f=>{f.evolucao.usos||={};f.evolucao.usos[n]=(f.evolucao.usos[n]||0)+1;if(f.evolucao.usos[n]>=10){f.pericias||={};f.pericias[n]=Math.min(15,Number(f.pericias[n]||0)+5);f.evolucao.usos[n]=0;}});});
- }else area.append(e('p','Ficha de Ordem Paranormal: mantenha a progressão de NEX e as regras do sistema. PP não alteram atributos ou perícias nesta ficha.'));
- }
- area.append(e('h4','Usos validados (10 para evoluir)'),e('p',Object.entries(ev.usos||{}).map(([k,v])=>k+': '+v+'/10').join(' · ')||'Nenhum uso registrado.'),e('h4','Histórico'));
- for(const h of [...(ev.historico||[])].reverse())area.append(e('p',new Date(h.data).toLocaleDateString('pt-BR')+' — '+h.texto));
-}
-function instalarEvolucao(){
- const tabs=document.querySelector('#tela-ficha .sheet-tabs');
- const b=document.createElement('button');b.className='sheet-tab';b.type='button';b.id='aba-tab-evolucao';b.dataset.aba='evolucao';b.setAttribute('role','tab');b.setAttribute('aria-controls','aba-evolucao');b.setAttribute('aria-selected','false');b.textContent='✦ EVOLUÇÃO';tabs.append(b);
- const p=document.createElement('section');p.id='aba-evolucao';p.className='sheet-page panel';p.hidden=true;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);document.querySelector('#aba-resumo').after(p);
- b.onclick=()=>selecionarAba('evolucao');
-}
-instalarEvolucao();
 
-function atualizarCentralReferencia(){
- if(!auth.currentUser)return;
- const campanha=carregar('campanha')[0];
- $('cs-ref-campaign').textContent=campanha?.titulo||(campanhaCompartilhada.codigo?'Campanha conectada':'Nenhuma campanha definida');
- $('cs-ref-role').textContent=(campanhaCompartilhada.papel==='mestre'?'Mestre':campanhaCompartilhada.papel==='jogador'?'Jogador':'Mesa local')+' · Fichas compartilhadas: '+campanhaCompartilhada.fichas.length;
-}
-function relogioReferencia(){ $('cs-ref-clock').textContent=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date()); }
-relogioReferencia();setInterval(relogioReferencia,15000);
-document.querySelectorAll('[data-ref-fichas]').forEach(b=>b.addEventListener('click',()=>{$('aba-fichas-personagem').click();}));
-document.querySelectorAll('[data-ref-scroll]').forEach(b=>b.addEventListener('click',()=>document.querySelector('#tela-mestre .'+b.dataset.refScroll)?.scrollIntoView({behavior:'smooth'})));
-document.querySelectorAll('[data-ref-open]').forEach(b=>b.addEventListener('click',()=>{
- const d=$(b.dataset.refOpen);if(!d)return;
- secaoReferencia('objectives');
- const wrap=$('mestre-controles-internos');if(wrap&&wrap.contains(d)){wrap.hidden=false;wrap.removeAttribute('aria-hidden');wrap.style.removeProperty('display');}
- d.open=true;d.scrollIntoView({behavior:'smooth'});
-}));
+/* Arquivo reutilizável: separado das telas e fichas originais. */
+import { iniciarPainel } from './painel-mestre.js?v=dt12';
+import { iniciarBaseDaEquipe } from './campaign-base.js?v=2';
+import { iniciarEspacoInvestigacao } from './investigation-workspace.js';
+import { iniciarInvestigacaoInterativa, registroInterativo } from './investigacao-interativa.js?v=17';
+import { iniciarCentral } from './central-comando.js?v=2';
+const ID_RESUMO_CAMPANHA = 'resumo-ultima-sessao';
 
-function secaoReferencia(secao){
- const mestre=$('tela-mestre');
- const grupos={overview:['#cs-ref-overview','.master-overview'],combat:['.cs-combat-manager'],players:['.master-dossier-panel'],objectives:['#mestre-controles-internos']};
- for(const [k,seletores] of Object.entries(grupos))for(const s of seletores){const n=mestre.querySelector(s);if(n)n.classList.toggle('cs-ref-hide',k!==secao);}
- mestre.querySelectorAll('[data-ref-section]').forEach(b=>b.classList.toggle('cs-ref-active',b.dataset.refSection===secao));
- if(secao==='objectives'){const w=$('mestre-controles-internos');w.hidden=false;w.style.removeProperty('display');w.removeAttribute('aria-hidden');$('mestre-objetivos').open=true;}
+function abrirCampanhaAtiva() {
+  const mestre = campanhaCompartilhada.papel === 'mestre';
+  abrirTela('tela-mestre');
+  if (mestre) selecionarAbaMestre('resumo');
+  selecionarVisaoMestre(mestre ? 'mestre' : 'jogadores');
+  if (!mestre) selecionarAbaVisaoJogadores('records');
 }
-document.querySelectorAll('[data-ref-section]').forEach(b=>b.addEventListener('click',()=>secaoReferencia(b.dataset.refSection)));
-document.querySelectorAll('[data-ref-copy]').forEach(b=>b.addEventListener('click',async()=>{if(!campanhaCompartilhada.codigo){alert('Nenhuma campanha compartilhada conectada.');return;}try{await navigator.clipboard.writeText(campanhaCompartilhada.codigo);alert('Código de convite copiado.');}catch{prompt('Código de convite:',campanhaCompartilhada.codigo);}}));
-$('cs-ref-search').addEventListener('input',()=>{$('master-players-search').value=$('cs-ref-search').value;renderizarFichasJogadoresMestre();secaoReferencia('players');});
-function atualizarResumoReferencia(){
- const campanha=carregar('campanha')[0];
- $('cs-ref-description').textContent=campanha?.descricao||'O mestre ainda vai definir o objetivo desta investigação.';
- const proxima=carregar('sessoes').filter(s=>s.data&&s.data>=new Date().toISOString().slice(0,10)).sort((a,b)=>String(a.data).localeCompare(String(b.data)))[0];
- $('cs-ref-next').textContent=proxima?proxima.data+' · '+(proxima.titulo||'Sessão'):'Horário ainda não definido';
- $('cs-ref-objective').textContent=campanha?.descricao||'Defina o objetivo da campanha.';
+
+function minhaFichaCompartilhada() {
+  return campanhaCompartilhada.fichas.find(ficha =>
+    ficha.tipo === 'pj' && ficha.ownerUid === auth.currentUser?.uid);
 }
-secaoReferencia('overview');
+
+function renderizarPersonagemCentral() {
+  const mestre = campanhaCompartilhada.papel === 'mestre' && Boolean(campanhaCompartilhada.codigo);
+  const fichasLocais = carregar('personagens').filter(ficha => ficha.tipo !== 'npc');
+  const ficha = minhaFichaCompartilhada() || fichasLocais[0];
+  const imagem = $('central-character-image');
+  imagem.hidden = true;
+  imagem.removeAttribute('src');
+  $('central-character-placeholder').hidden = false;
+  if (!mestre && ficha?.imagem && imagemFichaPermitida(ficha.imagem)) {
+    imagem.src = ficha.imagem;
+    imagem.hidden = false;
+    imagem.onerror = () => { imagem.hidden = true; $('central-character-placeholder').hidden = false; };
+    $('central-character-placeholder').hidden = true;
+  }
+  $('central-character-label').textContent = mestre ? 'PERSONAGENS DA MESA' : 'MEU PERSONAGEM';
+  $('central-character-title').textContent = mestre ? 'Fichas e investigadores' : ficha?.titulo || 'Crie seu investigador';
+  $('central-character-info').textContent = mestre
+    ? 'Consulte as fichas compartilhadas na sua campanha.'
+    : ficha ? [ficha.classe, minhaFichaCompartilhada()?.id === ficha.id ? 'Compartilhado com a mesa' : 'Ficha nesta conta'].filter(Boolean).join(' · ')
+    : 'Monte a ficha para participar da investigação.';
+  const abrir = $('central-character-open');
+  abrir.textContent = mestre ? 'Abrir fichas da mesa' : 'Abrir ficha';
+  abrir.hidden = !mestre && !ficha;
+  abrir.onclick = () => {
+    if (mestre) { abrirCampanhaAtiva(); selecionarAbaMestre('fichas'); }
+    else if (ficha) abrirFicha(ficha.id);
+    else {
+      abrirTela('tela-personagens');
+      mostrarAreaPersonagens('criar');
+      $('personagem-tipo').value = 'pj';
+    }
+  };
+}
+$('central-character-create').onclick = () => {
+  if (personagemEditandoId) $('cancelar-edicao-personagem').click();
+  abrirTela('tela-personagens');
+  mostrarAreaPersonagens('criar');
+  $('personagem-tipo').value = 'pj';
+  $('form-personagem').scrollIntoView({behavior:'smooth',block:'start'});
+  $('personagem-nome').focus({preventScroll:true});
+};
+$('central-character-all').onclick = () => {
+  abrirTela('tela-personagens');
+  mostrarRegistros('personagens','lista-personagens');
+  mostrarAreaPersonagens('fichas');
+};
+document.querySelectorAll('[data-open-campaign-picker]').forEach(botao => {
+  botao.onclick = () => {
+    $('central-campaign-picker').open = true;
+    $('central-campaign-picker').scrollIntoView({behavior:'smooth',block:'start'});
+    $('campaign-access-title').focus({preventScroll:true});
+  };
+});
+
+function renderizarCampanhaAtiva() {
+  const grupo = campanhaCompartilhada;
+  const card = $('active-campaign-card');
+  card.hidden = !auth.currentUser || !grupo.codigo;
+  $('central-campaign-empty').hidden = !card.hidden;
+  renderizarPersonagemCentral();
+  const jogador = !card.hidden && grupo.papel === 'jogador';
+  $('player-desktop-nav').hidden = !jogador;
+  if (card.hidden) {
+    $('master-session-date').textContent = 'Abra uma campanha para definir a sessão';
+    $('master-session-goal').textContent = '';
+    $('master-session-current-goal').textContent = 'Abra uma campanha para acompanhar seu objetivo.';
+    return;
+  }
+
+  const mestre = grupo.papel === 'mestre';
+  $('active-campaign-release').hidden = !mestre;
+  $('active-campaign-riddles').hidden = !mestre;
+  const ficha = minhaFichaCompartilhada();
+  $('active-campaign-title').textContent = grupo.titulo || 'Campanha · final ' + grupo.codigo.slice(-4);
+  $('active-campaign-info').textContent = mestre
+    ? 'Mestre · Fichas compartilhadas: ' + grupo.fichas.filter(item => item.tipo === 'pj').length
+    : 'Jogador · ' + (ficha ? 'Ficha enviada à campanha' : 'Nenhuma ficha enviada à campanha');
+  $('active-campaign-sheets').textContent = mestre ? 'Ver fichas compartilhadas'
+    : ficha ? 'Abrir minha ficha' : 'Enviar minha ficha';
+  $('active-campaign-extra').textContent = mestre ? 'Copiar convite' : 'Ver pistas liberadas';
+  const resumo = grupo.resumo;
+  $('central-campaign-objective').textContent = resumo?.objetivo || 'O mestre ainda vai definir o objetivo desta investigação.';
+  $('player-investigation-campaign').textContent = grupo.titulo || 'Investigação da mesa';
+  const objetivo = $('player-investigation-objective');
+  objetivo.textContent = resumo?.objetivo || 'Aguardando o mestre publicar um objetivo.';
+  const pistaDestacada = resumo?.pista || '';
+  $('player-investigation-clue').textContent = pistaDestacada;
+  $('player-investigation-clue-block').hidden = !pistaDestacada;
+  $('active-campaign-open').textContent = mestre ? 'Abrir campanha' : 'Continuar investigação';
+  const proxima = $('campaign-next-session');
+  const data = resumo?.proxima ? new Date(resumo.proxima) : null;
+  proxima.hidden = !data || Number.isNaN(data.getTime());
+  proxima.textContent = proxima.hidden ? '' : 'Próxima sessão · ' +
+    data.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) +
+    (resumo.proximoObjetivo ? ' · ' + resumo.proximoObjetivo : '');
+  $('master-session-date').textContent = proxima.hidden ? 'Horário ainda não definido'
+    : data.toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' });
+  $('master-session-goal').textContent = resumo?.proximoObjetivo || '';
+  $('master-session-current-goal').textContent = resumo?.objetivo || 'Defina o objetivo no editor de horário e resumo.';
+  $('campaign-recap-text').textContent = [
+    resumo?.recado,
+    resumo?.objetivo && 'Objetivo atual · ' + resumo.objetivo,
+    resumo?.pista && 'Pista liberada · ' + resumo.pista
+  ].filter(Boolean).join('\n') || 'O mestre ainda não publicou um resumo.';
+  const editor = $('campaign-recap-editor');
+  if (editor.dataset.campaign !== grupo.codigo) {
+    editor.open = false;
+    editor.dataset.campaign = grupo.codigo;
+    $('active-campaign-feedback').textContent = '';
+  }
+  editor.hidden = !mestre;
+}
+
+$('open-investigation-tools').onclick = () => {
+  const status = $('open-investigation-status');
+  if (!campanhaCompartilhada.codigo) {
+    status.textContent = 'Abra uma mesa em Minhas campanhas ou entre com um código de convite para acessar o quadro e os enigmas.';
+    status.hidden = false;
+    return;
+  }
+  status.hidden = true;
+  abrirCampanhaAtiva();
+  if (campanhaCompartilhada.papel === 'mestre') selecionarAbaMestre('arquivo');
+  investigacaoInterativa.renderizar();
+  if (campanhaCompartilhada.papel === 'jogador') selecionarAbaVisaoJogadores('board');
+  $('investigation-board-heading').parentElement.open = true;
+  $('investigation-phone-heading').parentElement.open = true;
+  $('investigation-board-heading').focus({ preventScroll: true });
+  $('investigacao-interativa').scrollIntoView({ block: 'start' });
+};
+
+$('active-campaign-release').onclick = () => {
+  if (campanhaCompartilhada.papel !== 'mestre') return;
+  abrirCampanhaAtiva();
+  selecionarAbaMestre('arquivo');
+  $('arquivo-workspace').scrollIntoView({ block: 'start' });
+};
+$('active-campaign-riddles').onclick = () => {
+  abrirCampanhaAtiva();
+  selecionarAbaMestre('enigmas');
+  investigacaoInterativa.renderizar();
+  $('investigation-phone-heading').parentElement.open = true;
+};
+$('player-desktop-sheet').onclick = () => $('active-campaign-sheets').click();
+$('player-desktop-dice').onclick = () => abrirTela('tela-dados');
+$('player-desktop-clues').onclick = () => {
+  selecionarAbaVisaoJogadores('records');
+  $('player-archive-disclosure').open = true;
+  $('player-investigation-section').scrollIntoView({ block: 'start' });
+};
+
+$('active-campaign-open').onclick = abrirCampanhaAtiva;
+$('active-campaign-sheets').onclick = () => {
+  if (campanhaCompartilhada.papel === 'mestre') {
+    abrirCampanhaAtiva();
+    $('master-players-title').scrollIntoView({ block: 'start' });
+    return;
+  }
+  const ficha = minhaFichaCompartilhada();
+  if (ficha) abrirFicha(ficha.id);
+  else if (carregar('personagens').some(item => item.tipo !== 'npc')) $('visitor-open-sheets').click();
+  else $('visitor-create-sheet').click();
+};
+$('active-campaign-extra').onclick = async () => {
+  if (campanhaCompartilhada.papel !== 'mestre') {
+    abrirCampanhaAtiva();
+    selecionarAbaVisaoJogadores('records');
+    $('player-archive-disclosure').open = true;
+    $('player-investigation-section').scrollIntoView({ block: 'start' });
+    return;
+  }
+  const campo = $('campaign-tab-invite-value');
+  const status = $('active-campaign-feedback');
+  try {
+    await navigator.clipboard.writeText(campo.value);
+    status.textContent = 'Convite copiado.';
+  } catch {
+    abrirCampanhaAtiva();
+    campo.focus();
+    campo.select();
+  }
+};
+
+$('campaign-recap-editor').addEventListener('toggle', evento => {
+  if (!evento.currentTarget.open) return;
+  const resumo = campanhaCompartilhada.resumo;
+  $('campaign-recap-note').value = resumo?.recado || '';
+  $('campaign-recap-goal').value = resumo?.objetivo || '';
+  $('campaign-recap-clue').value = resumo?.pista || '';
+  const data = resumo?.proxima ? new Date(resumo.proxima) : null;
+  $('campaign-next-date').value = data && !Number.isNaN(data.getTime())
+    ? new Date(data.getTime() - data.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+  $('campaign-next-goal').value = resumo?.proximoObjetivo || '';
+});
+$('campaign-recap-form').onsubmit = async evento => {
+  evento.preventDefault();
+  const grupo = campanhaCompartilhada;
+  if (grupo.papel !== 'mestre' || !grupo.codigo) return;
+  const botao = evento.currentTarget.querySelector('button');
+  const status = $('active-campaign-feedback');
+  const resumo = {
+    recado: $('campaign-recap-note').value.trim(),
+    objetivo: $('campaign-recap-goal').value.trim(),
+    pista: $('campaign-recap-clue').value.trim(),
+    proxima: $('campaign-next-date').value ? new Date($('campaign-next-date').value).toISOString() : '',
+    proximoObjetivo: $('campaign-next-goal').value.trim()
+  };
+  botao.disabled = true;
+  try {
+    const { error } = await supabase.from('campaign_records').upsert({
+      campaign_id: grupo.codigo, id: ID_RESUMO_CAMPANHA, liberado: true, data: resumo
+    }, { onConflict: 'campaign_id,id' });
+    if (error) throw error;
+    if (campanhaCompartilhada !== grupo) return;
+    grupo.resumo = resumo;
+    renderizarCampanhaAtiva();
+    $('campaign-recap-editor').open = false;
+    status.textContent = 'Resumo publicado para os jogadores.';
+    $('master-schedule-feedback').textContent = 'Horário e resumo publicados para a mesa.';
+  } catch (erro) {
+    console.error('Não foi possível publicar o resumo.', erro);
+    if (campanhaCompartilhada === grupo) {
+      status.textContent = 'Não foi possível publicar o resumo. Tente novamente.';
+      $('master-schedule-feedback').textContent = status.textContent;
+    }
+  } finally {
+    botao.disabled = false;
+  }
+};
+window.addEventListener('command-data-change', renderizarCampanhaAtiva);
+
+const arquivoPainel = iniciarPainel({
+ localKey: tipo => chave(tipo),
+ existing: () => ['casos','anotacoes','personagens'].flatMap(tipo=>carregar(tipo).map((r,i)=>({
+ id:'origem-'+tipo+'-'+(r.id||i), tipo:tipo==='casos'?'Caso':tipo==='anotacoes'?'Anotação':'Personagem',
+ titulo:r.titulo||r.nome||(tipo==='anotacoes'?'Anotação '+(i+1):'Sem título'),texto:r.descricao||r.texto||r.historia||'',caso:'',
+ habilidades:habilidadesDaFicha(r).join('\n'),atributos:Object.entries(r.atributos||{}).map(([k,v])=>k.toUpperCase()+' '+v).join(', '),defesa:r.defesa??10,dificuldade:r.dificuldade??15,liberado:false
+ }))),
+ context: () => ({ uid: auth.currentUser?.uid || '', codigo: campanhaCompartilhada.codigo, papel: campanhaCompartilhada.papel }),
+ open: () => abrirTela('tela-mestre'),
+ save: async record => {
+   if(campanhaCompartilhada.papel!=='mestre')throw Error('Sem permissão');
+   const {testeMestre,...publico}=record;
+   const registros=[{campaign_id:campanhaCompartilhada.codigo,id:record.id,liberado:record.liberado===true,data:publico}];
+   if(testeMestre!==undefined)registros.push({campaign_id:campanhaCompartilhada.codigo,id:'teste-mestre-'+record.id,liberado:false,data:{tipo:'Teste reservado',registroId:record.id,testeMestre}});
+   const {error}=await supabase.from('campaign_records').upsert(registros,{onConflict:'campaign_id,id'});
+   if(error)throw error;
+ },
+ remove: async id => {
+   if(!campanhaCompartilhada.codigo)return;
+   if(campanhaCompartilhada.papel!=='mestre')throw Error('Sem permissão');
+   const {error}=await supabase.from('campaign_records').delete()
+     .eq('campaign_id',campanhaCompartilhada.codigo).in('id',[id,'teste-mestre-'+id]);
+   if(error)throw error;
+ },
+ subscribe: (c,ok,error) => {
+   let channel;
+   let encerrado = false;
+   let ultimaConsulta = 0;
+   let ultimoResultado;
+   const refresh=async()=>{
+     const consultaAtual = ++ultimaConsulta;
+     let consulta=supabase.from('campaign_records').select('id,data,liberado').eq('campaign_id',c.codigo);
+     if(c.papel!=='mestre')consulta=consulta.eq('liberado',true);
+     const {data,error:erro}=await consulta;
+     if (encerrado || consultaAtual !== ultimaConsulta) return;
+     if(erro)throw erro;
+     const assinatura = JSON.stringify([...(data || [])].sort((a, b) => a.id.localeCompare(b.id)));
+     if (assinatura === ultimoResultado) return;
+     ultimoResultado = assinatura;
+     if (campanhaCompartilhada.codigo === c.codigo && auth.currentUser?.uid === c.uid) {
+       const combate = data?.find(linha => linha.id === ID_COMBATE_PUBLICO && (c.papel==='mestre'||linha.liberado));
+       aplicarEstadoCombateServidor(combate?.data);
+       renderizarCombateJogadores();
+       campanhaCompartilhada.resumo = data?.find(linha => linha.id === ID_RESUMO_CAMPANHA)?.data;
+       renderizarCampanhaAtiva();
+       investigacaoInterativa.atualizar((data || []).filter(linha => !linha.id.startsWith('teste-mestre-') && linha.id !== ID_COMBATE_PUBLICO && (c.papel === 'mestre' || !linha.id.startsWith('phone-secret-')))
+         .map(linha => ({ ...linha.data, id: linha.id, liberado: linha.liberado })));
+     }
+     const testes=new Map((data||[]).filter(linha=>linha.id.startsWith('teste-mestre-')&&!linha.liberado).map(linha=>[linha.data.registroId,linha.data.testeMestre]));
+     ok((data || []).filter(linha => !linha.id.startsWith('teste-mestre-') && linha.id !== ID_RESUMO_CAMPANHA && linha.id !== ID_COMBATE_PUBLICO && !registroInterativo(linha.id))
+       .map(linha => ({ ...linha.data, id: linha.id, liberado: linha.liberado,...(c.papel==='mestre'&&testes.has(linha.id)?{testeMestre:testes.get(linha.id)}:{}) })));
+   };
+   channel=supabase.channel(`campanha-arquivo-${c.codigo}-${auth.currentUser?.uid||'visitante'}`)
+     .on('postgres_changes',{event:'*',schema:'public',table:'campaign_records',filter:`campaign_id=eq.${c.codigo}`},()=>{
+       refresh().catch(error);
+     })
+     .subscribe();
+   refresh().catch(error);
+   // Uma alteração que oculta um registro pode deixar de ser visível na assinatura do jogador.
+   const atualizarVisiveis = () => { if (!document.hidden) refresh().catch(error); };
+   const intervalo = c.papel === 'jogador' ? setInterval(atualizarVisiveis, 12000) : null;
+   if (intervalo !== null) document.addEventListener('visibilitychange', atualizarVisiveis);
+   return () => {
+     encerrado = true;
+     if (intervalo !== null) {
+       clearInterval(intervalo);
+       document.removeEventListener('visibilitychange', atualizarVisiveis);
+     }
+     if (channel) void supabase.removeChannel(channel);
+   };
+ }
+});
+onAuthStateChanged(auth,()=>arquivoPainel.sync());
+
+let visaoMestreAtual='mestre';
+const investigacaoInterativa = iniciarInvestigacaoInterativa({
+  banco: supabase,
+  contexto: () => ({
+    codigo: campanhaCompartilhada.codigo,
+    papel: campanhaCompartilhada.papel,
+    uid: auth.currentUser?.uid,
+    previa: visaoMestreAtual === 'jogadores'
+  })
+});
+const baseDaEquipe = iniciarBaseDaEquipe({
+  banco: supabase,
+  contexto: () => ({
+    codigo: campanhaCompartilhada.codigo,
+    papel: campanhaCompartilhada.papel,
+    uid: auth.currentUser?.uid,
+    previa: campanhaCompartilhada.papel === 'mestre' && visaoMestreAtual === 'jogadores'
+  })
+});
+$('central-open-base').onclick = () => {
+  if (!campanhaCompartilhada.codigo) {
+    $('central-campaign-picker').open = true;
+    $('central-campaign-picker').scrollIntoView({behavior:'smooth',block:'start'});
+    return;
+  }
+  abrirCampanhaAtiva();
+  if (campanhaCompartilhada.papel === 'mestre') selecionarAbaMestre('base');
+  else selecionarAbaVisaoJogadores('base');
+};
+const espacoInvestigacao = iniciarEspacoInvestigacao({
+  banco: supabase,
+  contexto: () => ({
+    codigo: campanhaCompartilhada.codigo,
+    papel: campanhaCompartilhada.papel,
+    uid: auth.currentUser?.uid,
+    previa: campanhaCompartilhada.papel === 'mestre' && visaoMestreAtual === 'jogadores'
+  })
+});
+function renderizarDescobertasENovidades(liberados = arquivoPainel.playerRecords()) {
+  const conectado = Boolean(campanhaCompartilhada.codigo);
+  const descobertas = conectado ? investigacaoInterativa.descobertas() : [];
+  const lista = $('player-discoveries-list');
+  lista.replaceChildren();
+  $('player-discoveries').hidden = descobertas.length === 0;
+  for (const item of descobertas) {
+    const card = document.createElement('article');
+    card.className = 'master-player-preview-item';
+    const titulo = document.createElement('strong');
+    titulo.textContent = item.titulo;
+    const texto = document.createElement('p');
+    texto.textContent = item.texto;
+    card.append(titulo, texto);
+    lista.append(card);
+  }
+
+  const chave = 'cs-novidades:' + auth.currentUser?.uid + ':' + campanhaCompartilhada.codigo;
+  let vistas = new Set();
+  try {
+    const salvas = JSON.parse(localStorage.getItem(chave) || '[]');
+    if (Array.isArray(salvas)) vistas = new Set(salvas);
+  } catch { /* O painel continua disponível se o navegador bloquear o armazenamento. */ }
+  const novidades = [
+    ...liberados.filter(item => item.tipo === 'Pista').map(item => ({ id: item.id, texto: 'Pista liberada · ' + item.titulo })),
+    ...descobertas.map(item => ({ id: item.id, texto: 'Enigma resolvido · ' + item.titulo }))
+  ];
+  const pendentes = novidades.filter(item => !vistas.has(item.id));
+  const painel = $('player-investigation-news');
+  painel.hidden = !conectado || pendentes.length === 0;
+  $('player-investigation-news-list').replaceChildren(...pendentes.map(item => {
+    const linha = document.createElement('li');
+    linha.textContent = item.texto;
+    return linha;
+  }));
+  $('player-investigation-news-seen').onclick = () => {
+    try {
+      localStorage.setItem(chave, JSON.stringify([...vistas, ...pendentes.map(item => item.id)]));
+    } catch { /* A ação ainda recolhe o painel nesta tela. */ }
+    painel.hidden = true;
+  };
+}
+
+function atualizarProximoPassoJogador() {
+  const botao = $('visitor-next-step');
+  if (campanhaCompartilhada.papel !== 'jogador' || !campanhaCompartilhada.codigo) return;
+  if (minhaFichaCompartilhada()) {
+    botao.textContent = 'Continuar investigação';
+    botao.onclick = abrirCampanhaAtiva;
+  } else if (carregar('personagens').some(ficha => ficha.tipo !== 'npc')) {
+    botao.textContent = 'Enviar minha ficha';
+    botao.onclick = () => $('visitor-open-sheets').click();
+  } else {
+    botao.textContent = 'Criar minha ficha';
+    botao.onclick = () => $('visitor-create-sheet').click();
+  }
+}
+
+function renderizarPreviaJogadores(){
+  const sheets=$('master-player-preview-sheets'),records=$('master-player-preview-records');
+  if(!sheets||!records)return;sheets.replaceChildren();records.replaceChildren();
+  const connected=Boolean(campanhaCompartilhada.codigo);
+  const jogadores=campanhaCompartilhada.fichas.filter(f=>f.tipo!=='npc');
+  const liberados=arquivoPainel.playerRecords();
+  atualizarProximoPassoJogador();
+  renderizarDescobertasENovidades(liberados);
+  $('master-player-sheet-count').textContent=String(jogadores.length);
+  $('master-player-record-count').textContent=String(liberados.length);
+  $('player-tab-record-count').textContent=liberados.length+' '+(liberados.length===1?'registro':'registros');
+  $('player-board-empty').hidden=connected;
+  $('player-riddle-empty').hidden=connected;
+  $('master-player-preview-status').textContent=!connected
+    ? 'Nenhum grupo está conectado. Crie um grupo em Jogadores e acesso para convidar os participantes.'
+    : campanhaCompartilhada.papel==='jogador'
+      ? 'Esta conta está conectada como jogador. São exibidas somente fichas PJ e registros liberados.'
+      : 'Prévia de jogador · somente fichas PJ compartilhadas e registros liberados aparecem aqui.';
+  if(!jogadores.length){
+    const empty=document.createElement('p');
+    empty.className='command-muted';
+    empty.textContent=!connected
+      ? 'As fichas aparecerão aqui depois que os jogadores entrarem pelo convite.'
+      : campanhaCompartilhada.papel==='jogador'
+        ? 'Você ainda não tem ficha neste grupo. Toque em “Criar minha ficha” e salve; ela aparecerá aqui e será compartilhada com o mestre.'
+        : 'Os jogadores ainda não criaram ou compartilharam fichas com este grupo.';
+    sheets.append(empty);
+  }
+  jogadores.forEach(f=>{const card=document.createElement('article');card.className='master-player-preview-item';const name=document.createElement('strong');name.textContent=f.titulo||'Investigador';const meta=document.createElement('small');meta.textContent=[f.classe||'Personagem jogador',f.origem,f.nex!=null?'NEX '+f.nex+'%':null].filter(Boolean).join(' · ');card.append(name,meta);sheets.append(card);});
+  if(!liberados.length){const empty=document.createElement('p');empty.className='command-muted';empty.textContent=connected?'Ainda não há registros liberados aos jogadores. Na aba Investigação, use “Liberar aos jogadores”.':'Os registros liberados aparecerão aqui depois que o grupo for criado.';records.append(empty);}
+  liberados.forEach(r=>{const card=document.createElement('article');card.className='master-player-preview-item';const badge=document.createElement('small');badge.textContent=r.tipo||'Registro';const title=document.createElement('strong');title.textContent=r.titulo||'Sem título';card.append(badge,title);if(r.caso){const relation=document.createElement('p');relation.textContent='Caso: '+r.caso;card.append(relation);}if(r.texto){const body=document.createElement('p');body.textContent=r.texto;card.append(body);}records.append(card);});
+}
+function selecionarVisaoMestre(visao){
+  const isPlayer=visao==='jogadores';
+  if(!isPlayer&&campanhaCompartilhada.papel==='jogador'){visao='jogadores';}
+  const mudou = visaoMestreAtual !== visao;
+  visaoMestreAtual=visao;
+  if (mudou) investigacaoInterativa.renderizar();
+  espacoInvestigacao.sync();
+  $('master-view-master').hidden=visaoMestreAtual!=='mestre';
+  $('master-view-players').hidden=visaoMestreAtual!=='jogadores';
+  $('master-view-tab-master').hidden=campanhaCompartilhada.papel==='jogador';
+  $('visitor-player-actions').hidden=campanhaCompartilhada.papel!=='jogador';
+  $('master-view-tab-master').setAttribute('aria-selected',String(visaoMestreAtual==='mestre'));
+  $('master-view-tab-players').setAttribute('aria-selected',String(visaoMestreAtual==='jogadores'));
+  if (visaoMestreAtual === 'jogadores') {
+    renderizarPreviaJogadores();
+    renderizarCombateJogadores();
+  }
+  baseDaEquipe.sync();
+}
+function selecionarAbaVisaoJogadores(nome) {
+  const abas = [...document.querySelectorAll('[data-player-view-tab]')];
+  const ferramenta = nome === 'board' || nome === 'riddles';
+  const destino = ferramenta ? 'records' : nome;
+  const ativa = abas.find(aba => aba.dataset.playerViewTab === destino);
+  if (!ativa) return;
+  abas.forEach(aba => {
+    const selecionada = aba === ativa;
+    aba.setAttribute('aria-selected', String(selecionada));
+    aba.tabIndex = selecionada ? 0 : -1;
+    aba.classList.toggle('is-active', selecionada);
+  });
+  abas.forEach(aba => {
+    const painel = document.getElementById(aba.getAttribute('aria-controls'));
+    if (painel) painel.hidden = aba !== ativa;
+  });
+  if (ferramenta) {
+    investigacaoInterativa.renderizar();
+    const detalhe = nome === 'board' ? $('investigation-board-heading').parentElement : $('investigation-phone-heading').parentElement;
+    detalhe.open = true;
+  }
+  baseDaEquipe.sync();
+}
+const abasVisaoJogadores = [...document.querySelectorAll('[data-player-view-tab]')];
+abasVisaoJogadores.forEach((aba, indice) => {
+  aba.addEventListener('click', () => selecionarAbaVisaoJogadores(aba.dataset.playerViewTab));
+  aba.addEventListener('keydown', evento => {
+    let proximo = indice;
+    if (evento.key === 'ArrowRight') proximo = (indice + 1) % abasVisaoJogadores.length;
+    else if (evento.key === 'ArrowLeft') proximo = (indice - 1 + abasVisaoJogadores.length) % abasVisaoJogadores.length;
+    else if (evento.key === 'Home') proximo = 0;
+    else if (evento.key === 'End') proximo = abasVisaoJogadores.length - 1;
+    else return;
+    evento.preventDefault();
+    const destino = abasVisaoJogadores[proximo];
+    selecionarAbaVisaoJogadores(destino.dataset.playerViewTab);
+    destino.focus();
+  });
+});
+$('master-view-tab-master').onclick=()=>selecionarVisaoMestre('mestre');
+$('master-view-tab-players').onclick=()=>selecionarVisaoMestre('jogadores');
+$('visitor-create-sheet').onclick=()=>{
+  abrirTela('tela-personagens');
+  mostrarAreaPersonagens('criar');
+  $('personagem-tipo').value='pj';
+};
+$('visitor-open-sheets').onclick=()=>{
+  abrirTela('tela-personagens');
+  mostrarRegistros('personagens','lista-personagens');
+  mostrarAreaPersonagens('fichas');
+};
+window.addEventListener('puzzle-discovery-change', () => renderizarDescobertasENovidades());
+window.addEventListener('command-data-change', () => {
+  selecionarVisaoMestre(visaoMestreAtual);
+  if ($('investigacao-interativa').dataset.campaign !== campanhaCompartilhada.codigo) {
+    $('investigacao-interativa').dataset.campaign = campanhaCompartilhada.codigo;
+    investigacaoInterativa.renderizar();
+  }
+});
+
+function atualizarRelogioMestre() {
+  const agora = new Date();
+  $('master-live-clock').textContent = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  $('master-live-clock').dateTime = agora.toISOString();
+  $('master-live-timezone').textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+atualizarRelogioMestre();
+setInterval(atualizarRelogioMestre, 30000);
+$('master-edit-schedule').onclick = () => {
+  selecionarAbaMestre('resumo');
+  $('campaign-recap-editor').open = true;
+  $('campaign-recap-editor').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('master-create-riddle').onclick = () => {
+  if (campanhaCompartilhada.papel !== 'mestre' || !campanhaCompartilhada.codigo) {
+    $('master-riddle-count').textContent = 'Abra uma campanha para preparar os enigmas.';
+    return;
+  }
+  $('investigation-phone-heading').parentElement.open = true;
+  $('form-celular').hidden = false;
+  $('form-celular').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('form-celular').elements.namedItem('titulo').focus({ preventScroll: true });
+};
+$('master-riddle-filter').onchange = () => investigacaoInterativa.renderizar();
+document.querySelectorAll('[data-master-category]').forEach(botao => {
+  botao.onclick = () => {
+    selecionarAbaMestre('arquivo');
+    const detalhe = $('master-workspace-extra').querySelector('[data-category="' + botao.dataset.masterCategory + '"]');
+    if (detalhe) {
+      detalhe.open = true;
+      detalhe.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+});
+
+// Abas de organização: apenas alternam os painéis; fichas e dados mantêm seu estado.
+function selecionarAbaMestre(nome) {
+  if (nome === 'progressao') progressao.mestre();
+  window.dispatchEvent(new Event('command-data-change'));
+  document.querySelectorAll('[data-master-tab]').forEach(aba => {
+    const ativa = aba.dataset.masterTab === nome;
+    aba.setAttribute('aria-selected', String(ativa));
+    aba.tabIndex = ativa ? 0 : -1;
+  });
+  document.querySelectorAll('.master-workspace-panel').forEach(painel => {
+    painel.hidden = painel.id !== 'master-panel-' + nome;
+  });
+  investigacaoInterativa.renderizar();
+  baseDaEquipe.sync();
+}
+document.querySelectorAll('[data-master-tab]').forEach(aba => {
+  aba.addEventListener('click', () => selecionarAbaMestre(aba.dataset.masterTab));
+  aba.addEventListener('keydown', event => {
+    const abas = [...document.querySelectorAll('[data-master-tab]')];
+    let indice = abas.indexOf(aba);
+    if (event.key === 'ArrowRight') indice = (indice + 1) % abas.length;
+    else if (event.key === 'ArrowLeft') indice = (indice - 1 + abas.length) % abas.length;
+    else if (event.key === 'Home') indice = 0;
+    else if (event.key === 'End') indice = abas.length - 1;
+    else return;
+    event.preventDefault();
+    selecionarAbaMestre(abas[indice].dataset.masterTab);
+    abas[indice].focus();
+  });
+});
+document.querySelectorAll('[data-master-open]').forEach(atalho => {
+  atalho.addEventListener('click', () => {
+    selecionarAbaMestre(atalho.dataset.masterOpen);
+    document.getElementById('master-tab-' + atalho.dataset.masterOpen).focus();
+  });
+});
+selecionarAbaMestre('resumo');
+
+// O arquivo tem sua própria aba para manter o painel compacto.
+const arquivoOrganizado = document.getElementById('arquivo-workspace');
+if (arquivoOrganizado) document.getElementById('master-panel-arquivo').append(arquivoOrganizado);
+
+// Cópias portáveis: não dependem do endereço ou do armazenamento deste navegador.
+$('exportar-fichas').onclick = () => {
+  const fichas = fichasDaMesa();
+  if (!fichas.length) { alert('Nenhuma ficha carregada para exportar.'); return; }
+  const url = URL.createObjectURL(new Blob([JSON.stringify({formato:'codigo-sombrio-fichas',versao:1,fichas}, null, 2)], {type:'application/json'}));
+  const link = document.createElement('a');link.href=url;link.download='codigo-sombrio-fichas-'+new Date().toISOString().slice(0,10)+'.json';link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$('importar-fichas').onclick = () => $('arquivo-backup-fichas').click();
+$('arquivo-backup-fichas').onchange = async event => {
+  const arquivo = event.target.files[0];
+  if (!arquivo) return;
+  try {
+    const conteudo = JSON.parse(await arquivo.text());
+    const fichas = conteudo.fichas;
+    if (conteudo.formato !== 'codigo-sombrio-fichas' || !Array.isArray(fichas) || !fichas.every(f => f && typeof f.id === 'string' && typeof f.titulo === 'string' && f.atributos && typeof f.atributos === 'object')) throw Error('Arquivo inválido');
+    const atuais = carregar('personagens');
+    const ids = new Set(atuais.map(f => f.id));
+    const novas = [];
+    for (const ficha of fichas) {
+      if (ids.has(ficha.id)) continue;
+      ids.add(ficha.id);novas.push(ficha);
+    }
+    if (!novas.length) {alert('Todas as fichas desse arquivo já estão salvas neste navegador.');return;}
+    if (!confirm('Importar ' + novas.length + ' ficha(s) como cópias locais privadas, sem substituir as atuais?')) return;
+    if (salvar('personagens', [...atuais,...novas])) {
+      atualizarPainelMestre();renderizarGaleriaFichas();
+      alert('Fichas importadas neste navegador.');
+    }
+  } catch {alert('Não foi possível importar. Selecione um arquivo JSON exportado pelo botão Baixar cópia.');}
+  finally {event.target.value='';}
+};
+$('recuperar-fichas').onclick = () => {
+  try {
+    const backup = lerListaSalva(chave('personagens') + '-backup') || [];
+    const atuais = carregar('personagens');
+    const ids = new Set(atuais.map(f => f.id));
+    const faltantes = backup.filter(f => !ids.has(f.id));
+    if (!faltantes.length) { alert('Não há fichas adicionais na cópia local. Se foram criadas em outro link ou dispositivo, abra esse endereço e use Baixar cópia.'); return; }
+    if (!confirm('Recuperar ' + faltantes.length + ' ficha(s) da cópia anterior?')) return;
+    if (salvar('personagens', [...atuais,...faltantes])) {atualizarPainelMestre();renderizarGaleriaFichas();}
+  } catch {alert('Não foi possível acessar a cópia local.');}
+};
+
+$('form-personagem').addEventListener('reset', () => {
+  $('personagem-habilidades').readOnly = false;
+  delete $('personagem-habilidades').dataset.habilidadesManuais;
+  $('habilidades-especialidade-regra').textContent = 'Escolha uma especialidade cadastrada para receber suas duas habilidades automaticamente, sem alterar perícias: Perito Criminal, Analista Criminal, Analista Forense, Médico Legista, Policial Tático, Investigador Disfarçado ou Interrogador.';
+  queueMicrotask(()=>{renderizarPreviaImagemPersonagem();$('personagem-imagem-upload-status').textContent='JPG, PNG ou WebP · a imagem é reduzida para a ficha';});
+});
+
+function podeEditarHistoriaFicha(ficha, compartilhada) {
+  if(!ficha)return false;
+  if(!compartilhada)return true;
+  return campanhaCompartilhada.papel==='mestre'||(campanhaCompartilhada.papel==='jogador'
+    &&ficha.tipo==='pj'&&!!auth.currentUser?.uid&&ficha.ownerUid===auth.currentUser.uid);
+}
+function atualizarContadorHistoria(){
+  const total=Array.from($('ficha-historia-texto').value).length;
+  $('story-editor-count').textContent=total.toLocaleString('pt-BR')+' '+(total===1?'caractere':'caracteres');
+}
+$('ficha-historia-texto').addEventListener('input',atualizarContadorHistoria);
+$('ficha-historia-editor').addEventListener('toggle',atualizarContadorHistoria);
+$('ficha-historia-cancelar').onclick=()=>{
+  $('ficha-historia-editor').open=false;
+  const ficha=campanhaCompartilhada.fichas.find(f=>f.id===personagemAberto)||carregar('personagens').find(f=>f.id===personagemAberto);
+  $('ficha-historia-texto').value=ficha?.historia||'';
+  atualizarContadorHistoria();
+  $('ficha-historia-status').textContent='';
+};
+$('ficha-historia-form').onsubmit=async event=>{
+  event.preventDefault();
+  const fichaId=personagemAberto;
+  const compartilhada=campanhaCompartilhada.fichas.find(f=>f.id===fichaId);
+  const locais=carregar('personagens');
+  const ficha=compartilhada||locais.find(f=>f.id===fichaId);
+  const status=$('ficha-historia-status');
+  if(!podeEditarHistoriaFicha(ficha,!!compartilhada)){status.textContent='Você só pode editar a história da própria ficha.';return;}
+  const historia=$('ficha-historia-texto').value.trim();
+  const button=event.currentTarget.querySelector('[type="submit"]');
+  button.disabled=true;status.textContent='Salvando história…';
+  try{
+    const nova={...ficha,historia};
+    if(compartilhada)await salvarFichaCompartilhada(nova);
+    else{locais[locais.findIndex(f=>f.id===fichaId)]=nova;if(!salvar('personagens',locais))throw Error('Falha ao salvar.');atualizarPainelMestre();}
+    if(personagemAberto===fichaId){$('ficha-historia').textContent=historia||'História ainda não registrada.';$('ficha-historia-editor').open=false;status.textContent='História salva. Os demais dados da ficha foram mantidos.';}
+  }catch(error){if(personagemAberto===fichaId)status.textContent='Não foi possível salvar. Seu texto continua no campo para tentar novamente.';}
+  finally{button.disabled=false;}
+};
+
+$('personagem-imagem-salvar').onclick=async()=>{
+  const button=$('personagem-imagem-salvar');
+  const status=$('personagem-imagem-upload-status');
+  const fichaId=personagemEditandoId;
+  if(!fichaId)return;
+  const imagem=$('personagem-imagem').value.trim();
+  if(imagem&&!imagemFichaPermitida(imagem)){status.textContent='Escolha uma imagem ou informe um link http/https válido.';return;}
+  const compartilhada=campanhaCompartilhada.fichas.find(f=>f.id===fichaId);
+  const locais=carregar('personagens');
+  const atual=compartilhada||locais.find(f=>f.id===fichaId);
+  if(!atual){status.textContent='Ficha não encontrada. Reabra a ficha e tente novamente.';return;}
+  button.disabled=true;status.textContent='Salvando imagem…';
+  try{
+    const nova={...atual,imagem};
+    if(compartilhada)await salvarFichaCompartilhada(nova);
+    else{const indice=locais.findIndex(f=>f.id===fichaId);locais[indice]=nova;if(!salvar('personagens',locais))throw Error('Não foi possível salvar neste navegador.');atualizarPainelMestre();}
+    if(personagemEditandoId===fichaId)status.textContent=imagem?'Imagem salva na ficha. Os demais dados foram mantidos.':'Imagem removida da ficha. Os demais dados foram mantidos.';
+  }catch(error){status.textContent=error.message||'Não foi possível salvar a imagem. Verifique a conexão.';}
+  finally{button.disabled=false;}
+};
+$('personagem-imagem').addEventListener('input',renderizarPreviaImagemPersonagem);
+$('personagem-imagem-escolher').onclick=()=>$('personagem-imagem-arquivo').click();
+$('personagem-imagem-arquivo').addEventListener('change',async event=>{
+  const file=event.target.files?.[0];event.target.value='';if(!file)return;
+  try{$('personagem-imagem').value=await prepararImagemPersonagem(file);$('personagem-imagem-upload-status').textContent='Imagem reduzida e pronta para salvar com a ficha.';renderizarPreviaImagemPersonagem();}
+  catch(error){$('personagem-imagem-upload-status').textContent=error.message||'Não foi possível adicionar essa imagem.';}
+});
+$('personagem-imagem-remover').onclick=()=>{$('personagem-imagem').value='';$('personagem-imagem-upload-status').textContent='Imagem removida. Salve a ficha para confirmar.';renderizarPreviaImagemPersonagem();};
+const personImageField=document.querySelector('.character-image-field');
+personImageField.addEventListener('dragover',event=>{event.preventDefault();personImageField.classList.add('is-dragging');});
+personImageField.addEventListener('dragleave',()=>personImageField.classList.remove('is-dragging'));
+personImageField.addEventListener('drop',async event=>{event.preventDefault();personImageField.classList.remove('is-dragging');const file=event.dataTransfer.files?.[0];if(!file)return;try{$('personagem-imagem').value=await prepararImagemPersonagem(file);$('personagem-imagem-upload-status').textContent='Imagem reduzida e pronta para salvar com a ficha.';renderizarPreviaImagemPersonagem();}catch(error){$('personagem-imagem-upload-status').textContent=error.message||'Não foi possível adicionar essa imagem.';}});
+
+// Alguns navegadores restauram a seleção sem disparar change.
+$('personagem-classe').addEventListener('input', atualizarHabilidadesEspecialidade);
+$('personagem-classe-personalizada').addEventListener('input', atualizarHabilidadesEspecialidade);
+window.addEventListener('pageshow', atualizarHabilidadesEspecialidade);
+atualizarHabilidadesEspecialidade();
+
+const centralComando = iniciarCentral({
+  context: () => ({uid:auth.currentUser?.uid||'',codigo:campanhaCompartilhada.codigo,papel:campanhaCompartilhada.papel}),
+  read:carregar, save:salvar, sheets:fichasDaMesa,
+  archive:() => arquivoPainel.records(),
+  open:() => abrirTela('tela-mestre'), tab:selecionarAbaMestre,
+  openSheet:abrirFicha, openSession:abrirMesaSessao, openCases:()=>abrirTela('tela-casos'),
+  sessionCode:gerarCodigoSessao, refresh:atualizarPainelMestre
+});
+$('cs-cm-open-dice').onclick=()=>abrirTela('tela-dados');
+
+ferramentasCombate=iniciarFerramentasCombate({
+ db:supabase,
+ context:()=>({codigo:campanhaCompartilhada.codigo,papel:campanhaCompartilhada.papel,uid:auth.currentUser?.uid||'',combate:campanhaCompartilhada.combatePublico}),
+ sheets:()=>campanhaCompartilhada.fichas,
+ abilities:habilidadesDaFicha,
+ auto:comandoCombateAutomatico,
+ saveOwn:async ficha=>{if(!jogadorControlaFichaCombate(ficha))throw Error('Sem permissão');await salvarFichaCompartilhada(ficha);}
+});
+window.addEventListener('command-data-change',()=>ferramentasCombate.sync());
+ferramentasCombate.sync();

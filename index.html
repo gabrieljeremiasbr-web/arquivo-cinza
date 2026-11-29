@@ -4,9 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Código Sombrio | Investigação</title>
-<link rel="stylesheet" href="style.css?v=20261128-ref2">
+<link rel="stylesheet" href="style.css?v=20261107-41">
+<link rel="stylesheet" href="central-comando.css?v=53">
 <link rel="icon" type="image/png" href="imagem/logo.png">
 <meta name="description" content="Código Sombrio: central de investigação para RPG com fichas, casos, dados e área do mestre.">
+<link rel="stylesheet" href="painel-mestre.css?v=7">
+<link rel="stylesheet" href="progressao.css?v=1">
 </head>
 <body>
 
@@ -26,6 +29,7 @@
   <div class="auth-panel">
     <h1>◈ CÓDIGO SOMBRIO</h1>
     <p id="auth-title">ACESSO RESTRITO</p>
+    <p class="auth-migration-note">O login foi atualizado. Contas do Firebase precisam ser criadas novamente no Supabase; campanhas compartilhadas antigas não foram transferidas.</p>
 
     <form id="login-form">
       <label>E-mail
@@ -62,6 +66,13 @@
       <button class="text-button back-login" type="button">Voltar</button>
     </form>
 
+    <form id="update-password-form" hidden>
+      <label>Nova senha
+        <input id="update-password-value" type="password" minlength="6" autocomplete="new-password" required>
+      </label>
+      <button class="primary" type="submit">SALVAR NOVA SENHA</button>
+    </form>
+
     <p id="auth-message" role="status"></p>
   </div>
 </div>
@@ -82,56 +93,122 @@
         <h2>CENTRAL DE INVESTIGAÇÃO</h2>
         <p id="welcome-message">Selecione uma área para começar.</p>
       </div>
-      <div class="cs-ref-card"><span class="eyebrow">CAMPANHA ATIVA</span><h3 id="cs-ref-campaign">Sua campanha</h3><p id="cs-ref-role"></p><p id="cs-ref-description">O mestre ainda vai definir o objetivo desta investigação.</p><button class="primary cs-ref-wide" data-tela="tela-mestre">Abrir campanha</button><details open><summary>Mais opções da campanha</summary><div class="cs-ref-actions"><button class="outline" data-tela="tela-personagens" data-ref-fichas>Ver fichas compartilhadas</button><button class="outline" data-ref-copy>Copiar convite</button><button class="outline" data-tela="tela-casos">Casos e pistas</button></div></details><hr><button class="outline" data-tela="tela-mestre" data-ref-open="mestre-configuracao">Trocar campanha</button></div>
-<div class="cs-ref-card"><div class="cs-ref-person"><span class="cs-ref-symbol">♙</span><div><span class="eyebrow">PERSONAGENS DA MESA</span><h3>Fichas e investigadores</h3><p>Consulte as fichas compartilhadas na sua campanha.</p></div></div><button class="primary cs-ref-wide" data-tela="tela-personagens">Criar nova ficha</button><div class="cs-ref-actions cs-ref-pair"><button class="outline" data-tela="tela-personagens" data-ref-fichas>Abrir fichas da mesa</button><button class="outline" data-tela="tela-personagens" data-ref-fichas>Todas as fichas</button></div></div><div class="dashboard-heading">
-        <div>
-          <span class="eyebrow">PAINEL DO INVESTIGADOR</span>
-          <h3>Ferramentas de jogo</h3>
+      <section id="active-campaign-card" class="active-campaign-card" aria-labelledby="active-campaign-title" hidden>
+        <span class="eyebrow">CAMPANHA ATIVA</span>
+        <h3 id="active-campaign-title"></h3>
+        <p id="active-campaign-info"></p>
+        <p id="central-campaign-objective"></p>
+        <div class="active-campaign-actions">
+          <button id="active-campaign-open" class="primary" type="button">Continuar campanha</button>
         </div>
-        <p class="muted">Escolha uma seção para continuar sua investigação.</p>
+        <details class="central-campaign-more"><summary>Mais opções da campanha</summary><div class="central-secondary-actions">
+          <button id="active-campaign-sheets" class="outline" type="button"></button>
+          <button id="active-campaign-extra" class="outline" type="button"></button>
+          <button id="active-campaign-release" class="outline" type="button" hidden>Liberar pista</button>
+          <button id="active-campaign-riddles" class="outline" type="button" hidden>Enigmas</button>
+      <div class="campaign-access" aria-label="Atalho de investigação">
+        <button id="open-investigation-tools" class="outline" type="button">Quadro de investigação e enigmas</button>
+        <p id="open-investigation-status" role="status" hidden></p>
       </div>
+        </div></details>
+        <p id="active-campaign-feedback" role="status"></p>
+        <p id="campaign-next-session" hidden></p>
+        <details class="campaign-recap">
+          <summary>Resumo da última sessão</summary>
+          <p id="campaign-recap-text"></p>
+
+        </details>
+        <p><button type="button" class="outline" data-open-campaign-picker>Trocar campanha</button></p>
+      </section>
+      <section id="central-campaign-empty" class="central-empty-campaign">
+        <span class="eyebrow">SUA MESA</span><h3>Comece uma investigação</h3>
+        <p>Escolha uma campanha ou use o convite do mestre.</p>
+        <button type="button" class="primary" data-open-campaign-picker>Escolher campanha</button>
+      </section>
+      <section class="central-character-card" aria-labelledby="central-character-title">
+        <div class="central-character-portrait"><img id="central-character-image" alt="" hidden><span id="central-character-placeholder" aria-hidden="true">♙</span></div>
+        <div class="central-character-copy"><span class="eyebrow" id="central-character-label">MEU PERSONAGEM</span>
+          <h3 id="central-character-title">Crie seu investigador</h3><p id="central-character-info"></p>
+        </div>
+        <div class="central-character-actions">
+        <button type="button" id="central-character-create" class="primary">Criar nova ficha</button>
+        <button type="button" id="central-character-open" class="outline">Criar personagem</button>
+        <button type="button" id="central-character-all" class="outline">Todas as fichas</button>
+        </div>
+      </section>
+      <section class="dashboard-tools" aria-labelledby="dashboard-tools-title">
+        <h3 id="dashboard-tools-title">Ferramentas de jogo</h3>
       <div class="menu">
-        <button class="menu-card" data-tela="tela-personagens">
-          <span class="menu-icon" aria-hidden="true">♟</span>
+        <button type="button" id="central-open-base" class="menu-card"><span class="menu-icon" aria-hidden="true">⌂</span><span class="menu-card-copy"><strong>Base da equipe</strong><small>Dinheiro, cômodos e melhorias</small></span><span class="menu-arrow" aria-hidden="true">→</span></button>
+        <button type="button" class="menu-card" data-open-campaign-picker><span class="menu-icon" aria-hidden="true">◈</span><span class="menu-card-copy"><strong>Minhas campanhas</strong><small>Escolher mesa ou usar convite</small></span><span class="menu-arrow" aria-hidden="true">→</span></button>
+
+        <button class="menu-card" data-tela="tela-dados">
+          <span class="menu-icon" aria-hidden="true">⚄</span>
           <span class="menu-card-copy">
-            <strong>PERSONAGENS</strong>
-            <small>Fichas e atributos dos investigadores</small>
+            <strong>Dados</strong>
+            <small>Rolar para um teste</small>
           </span>
           <span class="menu-arrow" aria-hidden="true">→</span>
         </button>
         <button class="menu-card" data-tela="tela-casos">
           <span class="menu-icon" aria-hidden="true">▣</span>
           <span class="menu-card-copy">
-            <strong>CASOS E PISTAS</strong>
-            <small>Arquivos, evidências e descobertas</small>
-          </span>
-          <span class="menu-arrow" aria-hidden="true">→</span>
-        </button>
-        <button class="menu-card" data-tela="tela-dados">
-          <span class="menu-icon" aria-hidden="true">⚄</span>
-          <span class="menu-card-copy">
-            <strong>ROLAGEM DE DADOS</strong>
-            <small>Role dados para testes e desafios</small>
+            <strong>Casos e pistas</strong>
+            <small>Consultar dossiês</small>
           </span>
           <span class="menu-arrow" aria-hidden="true">→</span>
         </button>
         <button class="menu-card" data-tela="tela-anotacoes">
           <span class="menu-icon" aria-hidden="true">✎</span>
           <span class="menu-card-copy">
-            <strong>ANOTAÇÕES</strong>
-            <small>Registre ideias e detalhes importantes</small>
-          </span>
-          <span class="menu-arrow" aria-hidden="true">→</span>
-        </button>
-        <button class="menu-card" data-tela="tela-mestre">
-          <span class="menu-icon" aria-hidden="true">♜</span>
-          <span class="menu-card-copy">
-            <strong>ÁREA DO MESTRE</strong>
-            <small>Organize campanha, sessões e objetivos</small>
+            <strong>Anotações</strong>
+            <small>Registrar descobertas</small>
           </span>
           <span class="menu-arrow" aria-hidden="true">→</span>
         </button>
       </div>
+      </section>
+      <details id="central-campaign-picker" class="central-campaign-picker">
+        <summary id="campaign-access-title">Minhas campanhas e convites</summary>
+      <section class="campaign-access" aria-label="Minhas campanhas">
+        <header class="campaign-access-heading">
+          <span class="campaign-access-mark" aria-hidden="true">◈</span>
+          <div>
+            <span class="eyebrow">CENTRAL DA MESA</span>
+            <h3>Escolher sua mesa</h3>
+            <p>Abra uma das suas mesas ou use um convite para entrar em outra.</p>
+          </div>
+        </header>
+        <form id="linked-campaign-form" class="linked-campaign-form" hidden>
+          <label for="linked-campaign">Minhas campanhas</label>
+          <select id="linked-campaign" required></select>
+          <button class="primary" type="submit">ABRIR CAMPANHA</button>
+          <p id="linked-campaign-status" role="status"></p>
+        </form>
+        <div class="campaign-access-grid">
+          <article class="campaign-access-card campaign-access-master">
+            <span class="campaign-access-icon" aria-hidden="true">♜</span>
+            <div>
+              <span class="campaign-access-role">MESTRE</span>
+              <h4>Administrar campanha</h4>
+              <p>Gerencie jogadores, fichas, casos e sessões.</p>
+            </div>
+            <button type="button" class="primary" data-tela="tela-mestre">ABRIR ÁREA DO MESTRE <span aria-hidden="true">→</span></button>
+          </article>
+          <details class="campaign-access-card campaign-access-player">
+            <summary>Entrar com código de convite</summary>
+            <form id="central-campaign-join-form">
+              <label for="central-campaign-code">Código da campanha</label>
+              <div class="central-campaign-join-row">
+                <input id="central-campaign-code" name="codigo" type="text" inputmode="text" maxlength="16" minlength="16" pattern="[a-fA-F0-9]{16}" autocomplete="off" placeholder="Cole o código de 16 caracteres" required aria-describedby="central-campaign-join-status">
+                <button class="primary" type="submit">ENTRAR</button>
+              </div>
+              <p id="central-campaign-join-status" role="status" aria-live="polite"></p>
+            </form>
+          </details>
+        </div>
+      </section>
+      </details>
     </section>
 
     <section id="tela-personagens" class="app-pagina" hidden>
@@ -187,6 +264,7 @@
                   <option value="Investigador Disfarçado">Investigador Disfarçado</option>
                   <option value="Interrogador">Interrogador</option>
                   <option value="Analista Criminal">Analista Criminal</option>
+                  <option value="Analista Forense">Analista Forense</option>
                   <option value="__outra__">Outra especialidade</option>
                 </select>
                 <span class="profession-chevron" aria-hidden="true">⌄</span>
@@ -244,9 +322,13 @@
               </select>
               <small>Sobreviventes usam estágios e NEX 0% (não a progressão de agentes).</small>
             </label>
-            <label class="character-image-field">Imagem do personagem <small>(URL opcional)</small>
-              <input id="personagem-imagem" type="url" placeholder="https://...">
-            </label>
+            <div class="character-image-field">
+              <label for="personagem-imagem">Imagem do personagem <small>(cole um link ou escolha uma imagem)</small></label>
+              <input id="personagem-imagem" type="text" inputmode="url" autocomplete="url" placeholder="https://...">
+              <input id="personagem-imagem-arquivo" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+              <div class="character-image-controls"><button type="button" class="primary" id="personagem-imagem-salvar" hidden>Salvar somente a imagem</button><button type="button" class="outline" id="personagem-imagem-escolher">Escolher imagem do dispositivo</button><small id="personagem-imagem-upload-status">JPG, PNG ou WebP · a imagem é reduzida para a ficha</small></div>
+              <div id="personagem-imagem-preview" class="character-image-preview" hidden><img id="personagem-imagem-preview-img" alt="Prévia do retrato"><div><strong id="personagem-imagem-preview-title">Prévia da imagem</strong><small id="personagem-imagem-status">Salve a ficha para guardar a imagem.</small></div><button type="button" class="text-button" id="personagem-imagem-remover">Remover</button></div>
+            </div>
           </div>
         </section>
 
@@ -288,7 +370,7 @@
             <label>FOR<input id="atributo-for" type="number" min="0" max="3" step="1" value="1" required></label>
             <label>INT<input id="atributo-int" type="number" min="0" max="3" step="1" value="1" required></label>
             <label title="Presença">PRE<input id="atributo-pre" type="number" min="0" max="3" step="1" value="1" required></label>
-            <label title="Vigor">VIG<input id="atributo-vig" type="number" min="0" max="3" step="1" value="1" required></label>
+            <label title="Vigor: resistência física">VIG<input id="atributo-vig" type="number" min="0" max="3" step="1" value="1" required></label>
           </div>
           <p id="total-atributos" class="character-attribute-total" aria-live="polite">Pontos distribuídos: 0 / 4</p>
         </section>
@@ -329,7 +411,8 @@
               <p>Adicione talentos, poderes ou habilidades; escreva uma por linha.</p>
             </div>
           </div>
-          <textarea id="personagem-habilidades" rows="4"
+          <p id="habilidades-especialidade-regra" class="muted" role="status">Escolha uma especialidade cadastrada para receber suas duas habilidades automaticamente, sem alterar perícias: Perito Criminal, Analista Criminal, Analista Forense, Médico Legista, Policial Tático, Investigador Disfarçado ou Interrogador.</p>
+          <textarea id="personagem-habilidades" aria-describedby="habilidades-especialidade-regra" rows="7"
                     placeholder="Ex.: Perito em cenas de crime&#10;Memória fotográfica"></textarea>
         </section>
 
@@ -338,7 +421,7 @@
             <span aria-hidden="true">07</span>
             <div>
               <h4>História</h4>
-              <p>Registre o passado ou os detalhes importantes do investigador.</p>
+              <p>Opcional: você pode criar a ficha agora e escrever ou editar a história depois, na aba Perfil.</p>
             </div>
           </div>
           <textarea id="personagem-historia" rows="5"
@@ -358,7 +441,7 @@
 
       <section id="painel-fichas-personagem" class="character-area-panel"
                role="tabpanel" aria-labelledby="aba-fichas-personagem" hidden>
-        <header class="player-archive-heading"><span class="eyebrow">ARQUIVO DOS INVESTIGADORES</span><h3>FICHAS DOS JOGADORES</h3><p>Consulte as fichas locais e os personagens compartilhados com a campanha.</p></header>
+        <header class="player-archive-heading"><span class="eyebrow">ARQUIVO DOS INVESTIGADORES</span><h3>Fichas dos jogadores</h3><p>Consulte as fichas locais e os personagens compartilhados com a campanha.</p></header>
         <div class="player-archive-tools">
           <label class="player-archive-search" for="jogadores-busca">
             <span aria-hidden="true">⌕</span>
@@ -377,7 +460,8 @@
     <!-- FICHA COMPLETA DO PERSONAGEM -->
     <section id="tela-ficha" class="app-pagina" hidden>
       <div class="cs-fullsheet-layout">
-        <aside class="cs-fullsheet-sidebar" aria-label="Personagens disponíveis">
+        <button class="outline sheet-mobile-roster-toggle" id="sheet-mobile-roster-toggle" type="button" aria-expanded="false" aria-controls="sheet-roster">Trocar personagem</button>
+        <aside id="sheet-roster" class="cs-fullsheet-sidebar" aria-label="Personagens disponíveis">
           <div class="cs-fullsheet-brand"><span class="eyebrow">CÓDIGO SOMBRIO</span><strong>ARQUIVO DE INVESTIGADORES</strong></div>
           <div class="cs-fullsheet-sidebar-heading"><span class="eyebrow">ESCOLHER INVESTIGADOR</span><h3>Personagens</h3></div>
           <label class="cs-fullsheet-search" for="ficha-lista-busca"><span aria-hidden="true">⌕</span>
@@ -479,31 +563,19 @@
 
         <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha">
           <button class="sheet-tab active" id="aba-tab-resumo" data-aba="resumo" aria-controls="aba-resumo" aria-selected="true" type="button" role="tab">◈ RESUMO</button>
+          <button class="sheet-tab" id="aba-tab-habilidades" data-aba="habilidades" aria-controls="aba-habilidades" aria-selected="false" type="button" role="tab">✦ HABILIDADES</button>
           <button class="sheet-tab" id="aba-tab-combate" data-aba="combate" aria-controls="aba-combate" aria-selected="false" type="button" role="tab">⚔ COMBATE</button>
           <button class="sheet-tab" id="aba-tab-inventario" data-aba="inventario" aria-controls="aba-inventario" aria-selected="false" type="button" role="tab">▤ INVENTÁRIO</button>
           <button class="sheet-tab" id="aba-tab-perfil" data-aba="perfil" aria-controls="aba-perfil" aria-selected="false" type="button" role="tab">▣ HISTÓRIA</button>
+          <button class="sheet-tab" id="aba-tab-progressao" data-aba="progressao" aria-controls="aba-progressao" aria-selected="false" type="button" role="tab">EVOLUÇÃO</button>
         </div>
 
         <div id="aba-resumo" class="sheet-page sheet-overview-page" role="tabpanel"
              aria-labelledby="aba-tab-resumo">
           <div class="cs-summary-expanded">
             <section id="ficha-resumo-roda" class="cs-summary-section cs-fullsheet-attributes" aria-labelledby="ficha-attr-interno-titulo">
-              <header class="cs-fullsheet-section-intro"><span class="eyebrow">◈ DOSSIÊ / ATRIBUTOS</span><h3 id="ficha-attr-interno-titulo">Roda de atributos</h3><p>Clique nos dados vermelhos para fazer seus testes.</p></header>
+              <header class="cs-fullsheet-section-intro"><span class="eyebrow">◈ DOSSIÊ / ATRIBUTOS</span><h3 id="ficha-attr-interno-titulo">Atributos</h3><p>Toque em um atributo para rolar o teste.</p></header>
           <div class="cs-fullsheet-attribute-layout">
-              <section class="sheet-dice-calculator panel" aria-labelledby="ficha-calculadora-titulo">
-                <header class="sheet-section-heading">
-                  <span aria-hidden="true">◈</span>
-                  <div>
-                    <h3 id="ficha-calculadora-titulo">Resultado do teste</h3>
-                    <p>Clique em um atributo ou perícia para rolar.</p>
-                  </div>
-                </header>
-                <div id="ficha-resultado-dados" class="sheet-dice-result"
-                     role="status" aria-live="polite">
-                  O cálculo e o resultado aparecerão aqui.
-                </div>
-              </section>
-
               <div class="attribute-stage">
                 <div class="arcane-ring"></div>
                 <div class="attribute-center">
@@ -513,11 +585,17 @@
                 </div>
                 <div id="ficha-atributos" class="dice-wheel"></div>
               </div>
+              <details id="ficha-resultado-painel" class="sheet-dice-calculator panel" open>
+                <summary>Resultado do teste</summary>
+                <div id="ficha-resultado-dados" class="sheet-dice-result" role="status" aria-live="polite">
+                  Toque em um atributo ou perícia para rolar.
+                </div>
+              </details>
 
           </div>
             </section>
             <section id="ficha-resumo-pericias-detalhes" class="cs-summary-section cs-fullsheet-skills" aria-labelledby="ficha-pericias-interno-titulo">
-              <header class="cs-fullsheet-section-intro"><span class="eyebrow">◈ DOSSIÊ / PERÍCIAS</span><h3 id="ficha-pericias-interno-titulo">Perícias e habilidades</h3><p>Consulte seus treinamentos, faça testes e veja suas habilidades especiais.</p></header>
+              <header class="cs-fullsheet-section-intro"><span class="eyebrow">◈ DOSSIÊ / PERÍCIAS</span><h3 id="ficha-pericias-interno-titulo">Perícias</h3><p>Consulte seus treinamentos e faça testes. As habilidades especiais estão na aba Habilidades.</p></header>
             <section class="character-subsection panel ability-skills" aria-labelledby="ficha-pericias-titulo">
               <header class="sheet-section-heading">
                 <span aria-hidden="true">◎</span>
@@ -529,6 +607,13 @@
               <div id="ficha-pericias" class="skills-display"></div>
             </section>
 
+
+            </section>
+          </div>
+        </div>
+
+        <div id="aba-habilidades" class="sheet-page" role="tabpanel" aria-labelledby="aba-tab-habilidades" hidden>
+          <header class="skills-tab-heading"><span class="eyebrow">CAPACIDADES DO INVESTIGADOR</span><h3 id="habilidades-aba-especialidade">Habilidades</h3><p>Consulte os efeitos e as regras de uso das suas habilidades.</p></header>
           <section class="character-subsection panel special-abilities-section"
                    aria-labelledby="ficha-habilidades-titulo">
             <header class="sheet-section-heading">
@@ -540,9 +625,11 @@
             </header>
             <div id="ficha-habilidades" class="special-abilities-list"></div>
           </section>
-            </section>
-          </div>
+          <aside class="skills-balance-rule"><strong>Regra de equilíbrio · bônus de habilidades</strong><p>No mesmo teste, aplique apenas o maior bônus concedido por habilidades diferentes; não some esses bônus entre si. O treinamento da perícia e outros modificadores seguem as regras normais da mesa. Bônus de habilidades à Defesa também não se acumulam: use apenas o maior.</p><p>Limites e efeitos são controlados pela mesa: a cura, os bônus de teste e a proteção temporária não são aplicados automaticamente pelo site.</p></aside>
+          <details class="skills-tab-rules"><summary>Como funcionam os limites de uso?</summary><p>Cada habilidade tem seu próprio limite. O mestre define o início e o fim da cena: trocar de sala não renova os usos. Respeite o limite descrito em cada habilidade: as habilidades passivas se aplicam aos testes indicados; as de uma vez por cena só renovam ao iniciar outra cena; as de uma vez por combate só renovam em um novo combate; as de uma vez por missão só renovam quando o mestre iniciar outra missão. As informações precisam se apoiar em evidências encontradas em jogo.</p></details>
         </div>
+
+        <div id="aba-progressao" class="sheet-page" role="tabpanel" aria-labelledby="aba-tab-progressao" hidden></div>
 
         <div id="aba-combate" class="sheet-page" role="tabpanel"
              aria-labelledby="aba-tab-combate" hidden>
@@ -681,6 +768,20 @@
               </div>
             </header>
             <p id="ficha-historia" class="story"></p>
+            <details id="ficha-historia-editor" class="story-editor" hidden>
+              <summary><span class="story-editor-symbol" aria-hidden="true">✎</span><span><strong>Escrever ou editar história</strong><small>Conte o passado e o que move seu personagem.</small></span><span class="story-editor-chevron" aria-hidden="true">⌄</span></summary>
+              <form id="ficha-historia-form">
+                <div class="story-editor-intro"><h4>A história é sua</h4><p>Escreva no seu ritmo. Você pode voltar aqui e continuar depois de salvar.</p></div>
+                <details class="story-writing-tips"><summary>Precisa de inspiração?</summary><ul><li><strong>Passado:</strong> de onde veio e o que marcou sua vida?</li><li><strong>Motivação:</strong> por que começou a investigar?</li><li><strong>Vínculos:</strong> quem quer proteger ou encontrar?</li><li><strong>Conflito:</strong> qual medo ou segredo carrega?</li></ul></details>
+                <label for="ficha-historia-texto">História do personagem <span>(opcional)</span></label>
+                <textarea id="ficha-historia-texto" rows="10" aria-describedby="story-editor-help story-editor-count" placeholder="Tudo começou quando…
+
+Conte o passado do personagem, suas motivações e as pessoas importantes em sua vida."></textarea>
+                <div class="story-editor-meta"><small id="story-editor-help">Use parágrafos para organizar a história.</small><small id="story-editor-count">0 caracteres</small></div>
+                <div class="story-editor-actions"><small>Somente a história será alterada.</small><div><button class="outline" type="button" id="ficha-historia-cancelar">Cancelar</button><button class="primary" type="submit">Salvar história</button></div></div>
+              </form>
+            </details>
+            <p id="ficha-historia-status" role="status" aria-live="polite"></p>
           </section>
         </div>
       </div>
@@ -691,30 +792,38 @@
     <!-- CASOS -->
     <section id="tela-casos" class="app-pagina" hidden>
       <button class="back voltar-painel">← VOLTAR AO PAINEL</button>
-      <h2>CASOS E PISTAS</h2>
+      <header class="cases-header"><div><span class="eyebrow">CENTRAL DE INVESTIGAÇÃO · DOSSIÊS</span><h2>Casos e pistas</h2><p>Cada detalhe pode mudar o rumo da investigação.</p></div><button type="button" id="case-new" class="primary">＋ Novo caso</button></header>
+      <div class="cases-toolbar"><label class="case-search-field" for="case-search"><span aria-hidden="true">⌕</span><input type="search" id="case-search" placeholder="Buscar por nome, descrição ou pista…" autocomplete="off"></label><label class="case-filter-field">Situação<select id="case-status-filter"><option value="todos">Todas</option><option value="andamento">Em andamento</option><option value="resolvido">Resolvidos</option><option value="arquivado">Arquivados</option></select></label><label class="case-filter-field">Ordenar por<select id="case-sort"><option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option><option value="alfabetica">Nome (A–Z)</option></select></label><span id="case-counter" role="status"></span></div>
+      <details id="case-editor" class="cases-editor"><summary>Registrar ou editar um dossiê</summary>
       <form id="form-caso" class="panel form-interno">
-        <label>Nome do caso
-          <input id="caso-titulo" required>
-        </label>
-        <label>Descrição e pistas
-          <textarea id="caso-descricao" rows="5" required></textarea>
-        </label>
-        <button class="primary">SALVAR CASO</button>
-      </form>
+        <input type="hidden" id="case-edit-id">
+        <label>Nome do caso<input id="caso-titulo" required maxlength="160" placeholder="Ex.: O desaparecimento na estação"></label>
+        <label>Situação<select id="case-status"><option value="andamento">Em andamento</option><option value="resolvido">Resolvido</option><option value="arquivado">Arquivado</option></select></label>
+        <label>Descrição e pistas<textarea id="caso-descricao" rows="6" required placeholder="O que aconteceu? Quais evidências foram encontradas? Registre cada pista em uma nova linha."></textarea></label>
+        <div class="case-image-upload" id="case-image-drop">
+          <input type="file" id="case-images-input" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          <div class="case-image-upload-copy"><span aria-hidden="true">▧</span><div><strong>Adicionar imagens ao dossiê</strong><small>Arraste fotos para cá ou escolha no dispositivo · até 5 imagens</small></div></div>
+          <button type="button" class="outline" id="case-images-choose">Escolher imagens</button>
+        </div>
+        <div id="case-images-preview" class="case-images-preview" aria-live="polite"></div>
+        <p class="cases-private-note">As imagens ficam salvas neste navegador, junto ao dossiê privado. Para compartilhar com os jogadores, use o arquivo compartilhado em Investigação.</p>
+        <div class="cases-form-actions"><button class="primary" type="submit">Salvar caso</button><button type="button" id="case-cancel" class="outline">Cancelar</button></div><p id="case-feedback" role="status"></p>
+      </form></details>
       <div id="lista-casos" class="records"></div>
     </section>
+    <dialog id="case-image-viewer" class="case-image-viewer"><button type="button" id="case-image-close" class="outline">Fechar</button><img id="case-image-full" alt="Imagem do dossiê"><p id="case-image-caption"></p></dialog>
 
     <!-- DADOS -->
     <section id="tela-dados" class="app-pagina" hidden>
       <button class="back voltar-painel">← VOLTAR AO PAINEL</button>
-      <h2>ROLAGEM DE DADOS</h2>
+      <header class="dice-room-heading"><div><span class="eyebrow">CÓDIGO SOMBRIO · MESA DE JOGO</span><h2>O destino está nos dados.</h2><p>Escolha os dados, prepare o teste e faça sua jogada.</p></div><span class="dice-room-badge">D4 — D20</span></header>
       <div class="dice-main">
         <section class="centro dice-stage" aria-label="Resultado das rolagens">
           <div class="dice-playfield">
             <div id="cenario-dados" class="active-dice" aria-label="Dados em 2D">
             </div>
             <aside class="dice-total-card" aria-label="Resultado da rolagem">
-              <span class="dice-total-caption">◈ &nbsp; CÓDIGO SOMBRIO · DADOS</span>
+              <span class="dice-total-caption">RESULTADO DA JOGADA</span>
               <strong id="total" aria-live="polite">—</strong>
               <span id="detalhes">Selecione dados ou digite uma fórmula.</span>
             </aside>
@@ -917,13 +1026,64 @@
       <button class="back voltar-painel">← VOLTAR AO PAINEL</button>
       <header class="master-hero">
         <div>
-          <span class="eyebrow">♛ &nbsp; CONTROLE DA CAMPANHA</span>
-          <h2>PAINEL DO MESTRE</h2>
-          <p>CÓDIGO SOMBRIO &nbsp; · &nbsp; CENTRAL DE INVESTIGAÇÃO</p>
+          <span class="eyebrow">CÓDIGO SOMBRIO</span>
+          <h2>Central de Comando</h2>
+          <p>Uma mesa. Todos os caminhos da investigação.</p>
         </div>
       </header>
 
-      <nav class="master-nav" aria-label="Navegação do painel do mestre">
+      <nav id="master-view-switch" class="master-view-switch" role="tablist" aria-label="Alternar visão da mesa">
+        <button type="button" id="master-view-tab-master" role="tab" aria-selected="true">♛ &nbsp; Visão do Mestre</button>
+        <button type="button" id="master-view-tab-players" role="tab" aria-selected="false">♙ &nbsp; Visão dos Jogadores</button>
+      </nav>
+
+      <div id="master-view-master">
+
+      <div class="command-context"><span class="command-status-dot" aria-hidden="true"></span><span id="command-campaign">Carregando campanha…</span><span id="command-mode" class="command-pill"></span></div>
+      <section class="master-session-strip" aria-label="Horários da sessão">
+        <div><small>HORÁRIO AGORA</small><time id="master-live-clock"></time><span id="master-live-timezone"></span></div>
+        <div><small>PRÓXIMA SESSÃO</small><strong id="master-session-date">Horário ainda não definido</strong><span id="master-session-goal"></span></div>
+        <button type="button" id="master-edit-schedule" class="outline">Editar horário e resumo</button>
+      </section>
+      <div class="command-search"><label for="command-search-input">Buscar na Central</label><div><input type="search" id="command-search-input" placeholder="Personagem, caso, pista ou anotação…" autocomplete="off"><select id="command-search-type" aria-label="Filtrar busca"><option value="">Tudo</option><option>Personagem</option><option>Caso</option><option>Anotação</option><option>Objetivo</option><option>Arquivo</option></select></div><p id="command-search-status" role="status"></p><div id="command-search-results" hidden></div></div>
+      <div class="master-workspace-tabs" role="tablist" aria-label="Organizar área do mestre">
+        <button type="button" role="tab" id="master-tab-resumo" aria-controls="master-panel-resumo" aria-selected="true" data-master-tab="resumo">Sessão e horários</button>
+<button type="button" role="tab" id="master-tab-notas" aria-controls="master-panel-notas" aria-selected="false" data-master-tab="notas">Caderno do mestre</button>
+<button type="button" role="tab" id="master-tab-arquivo" aria-controls="master-panel-arquivo" aria-selected="false" data-master-tab="arquivo">Investigação</button>
+<button type="button" role="tab" id="master-tab-enigmas" aria-controls="master-panel-enigmas" aria-selected="false" data-master-tab="enigmas">Enigmas da sessão</button>
+        <button type="button" role="tab" id="master-tab-combate" aria-controls="master-panel-combate" aria-selected="false" data-master-tab="combate">Combate</button>
+<button type="button" role="tab" id="master-tab-base" aria-controls="master-panel-base" aria-selected="false" data-master-tab="base">Base da equipe</button>
+        <button type="button" role="tab" id="master-tab-fichas" aria-controls="master-panel-fichas" aria-selected="false" data-master-tab="fichas">Jogadores e acesso</button>
+        <button type="button" role="tab" id="master-tab-objetivos" aria-controls="master-panel-objetivos" aria-selected="false" data-master-tab="objetivos">Objetivos</button>
+        <button type="button" role="tab" id="master-tab-progressao" aria-controls="master-panel-progressao" aria-selected="false" data-master-tab="progressao">Evolução e PP</button>
+      </div>
+      <section id="master-panel-progressao" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-progressao" hidden></section>
+      <section id="master-panel-resumo" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-resumo">
+        <div class="master-section-intro"><h3>Preparar e conduzir a sessão</h3><p>Defina o próximo encontro e acompanhe o objetivo que a equipe deve seguir.</p></div>
+        <section class="master-current-goal"><small>OBJETIVO ATUAL</small><p id="master-session-current-goal"></p></section>
+        <section class="master-session-editor">
+          <details id="campaign-recap-editor" hidden>
+            <summary>Horário, objetivo e recado para a mesa</summary>
+            <form id="campaign-recap-form">
+              <label>Recado do mestre<textarea id="campaign-recap-note" rows="3" maxlength="1500"></textarea></label>
+              <label>Objetivo atual<input id="campaign-recap-goal" maxlength="240"></label>
+              <label>Pista liberada<input id="campaign-recap-clue" maxlength="240"></label>
+              <label>Próxima sessão <input id="campaign-next-date" type="datetime-local"></label>
+              <label>Objetivo da próxima sessão <input id="campaign-next-goal" maxlength="240"></label>
+              <button class="primary" type="submit">Publicar para a mesa</button>
+            </form>
+          </details>
+          <p id="master-schedule-feedback" role="status"></p>
+        </section>
+        <div class="master-focus-actions">
+          <button type="button" data-master-open="enigmas">Preparar enigmas</button>
+          <button type="button" data-master-category="evento">Linha do tempo</button>
+          <button type="button" data-master-category="suspeito">Dossiês de suspeitos</button>
+          <button type="button" data-master-category="atencao">Atenção da máfia</button>
+        </div>
+      <div class="master-overview" aria-label="Resumo da campanha"><div class="master-overview-stat"><span>INVESTIGADORES</span><strong id="mestre-total-pjs">0</strong></div><div class="master-overview-stat"><span>NPCs</span><strong id="mestre-total-npcs">0</strong></div><div class="master-overview-stat"><span>CASOS</span><strong id="mestre-total-casos">0</strong></div><div class="master-overview-stat"><span>OBJETIVOS</span><strong id="mestre-total-objetivos">0</strong></div></div>
+<div class="command-overview-grid"><section class="command-card"><div class="command-card-top"><h3>Objetivos em foco</h3><button type="button" data-command-tab="objetivos">Ver todos ↗</button></div><div id="command-objectives"></div></section><section class="command-card"><div class="command-card-top"><h3>Investigações</h3><button type="button" data-command-tab="arquivo">Abrir arquivo ↗</button></div><div id="command-cases"></div></section><section class="command-card"><div class="command-card-top"><h3>Ferramentas da mesa</h3></div><div class="command-actions"><button type="button" data-command-tab="fichas">Gerenciar jogadores e fichas</button><button type="button" data-command-tab="combate">Gerenciar combate</button><button type="button" data-command-tab="notas">Anotar descoberta</button><button type="button" data-tela="tela-dados">Mesa de dados 3D</button><button type="button" data-master-action="npc">Criar NPC</button><button type="button" data-command-tab="fichas">Convidar jogadores</button></div></section></div>
+<details class="master-other-tools"><summary>Outras ferramentas</summary>      <nav class="master-nav" aria-label="Navegação do painel do mestre">
         <button type="button" class="master-nav-link active" data-tela="tela-mestre">
           ♛ &nbsp; MESTRE
         </button>
@@ -941,29 +1101,59 @@
         </button>
       </nav>
 
-      <div class="cs-ref-view"><button class="outline" data-ref-section="overview">♛ Visão do Mestre</button><button class="outline" data-tela="tela-personagens" data-ref-fichas>♙ Visão dos Jogadores</button></div><p class="cs-ref-status">● Sua central de investigação</p><div class="cs-ref-card cs-ref-clock"><div><span class="eyebrow">HORÁRIO AGORA</span><h3 id="cs-ref-clock">--:--</h3><p>America/Sao_Paulo</p></div><div><span class="eyebrow">PRÓXIMA SESSÃO</span><h3 id="cs-ref-next">Horário ainda não definido</h3></div><button class="outline" data-ref-open="mestre-configuracao">Editar campanha</button></div><div class="cs-ref-search"><label>Buscar na Central<input id="cs-ref-search" type="search" placeholder="Buscar investigador ou classe..."></label><button class="outline" data-ref-section="players">Buscar fichas</button></div><div class="cs-ref-master-tabs"><button data-ref-section="overview">Sessão e horários</button><button data-tela="tela-anotacoes">Caderno do mestre</button><button data-tela="tela-casos">Investigação</button><button data-ref-section="combat">Combate</button><button data-ref-section="players">Jogadores e acesso</button><button data-ref-section="objectives">Objetivos</button></div><div id="cs-ref-overview"><h3 class="cs-ref-section-title">Preparar e conduzir a sessão</h3><p>Defina o próximo encontro e acompanhe o objetivo que a equipe deve seguir.</p><div class="cs-ref-card"><span class="eyebrow">OBJETIVO ATUAL</span><p id="cs-ref-objective">Defina o objetivo da campanha.</p><button class="outline" data-ref-section="objectives">Ver objetivos</button></div></div><div class="master-overview" aria-label="Resumo da campanha"><div class="master-overview-stat"><span>INVESTIGADORES</span><strong id="mestre-total-pjs">0</strong></div><div class="master-overview-stat"><span>NPCs</span><strong id="mestre-total-npcs">0</strong></div><div class="master-overview-stat"><span>CASOS</span><strong id="mestre-total-casos">0</strong></div><div class="master-overview-stat"><span>OBJETIVOS</span><strong id="mestre-total-objetivos">0</strong></div></div>
+</details>
+      <div class="master-launch-grid">
+<button type="button" class="master-launch-card" data-master-action="cases"><strong>Abrir casos <span aria-hidden="true">↗</span></strong><span>Consulte pistas, documentos e registros.</span></button>
+<button type="button" class="master-launch-card" data-master-action="dice"><strong>Rolar dados <span aria-hidden="true">↗</span></strong><span>Abra a mesa de dados e o histórico.</span></button>
+</div></section>
+<section id="master-panel-notas" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-notas" hidden>
+  <section class="command-card"><h3>Caderno do mestre</h3><p class="command-muted">Anotações privadas neste navegador. Para revelar uma pista ao grupo, use o arquivo de investigação.</p><form id="command-note-form"><input type="hidden" id="command-note-id"><label>Título<input id="command-note-title" required maxlength="120" placeholder="Uma descoberta, ideia ou lembrete"></label><label>Anotação<textarea id="command-note-text" required rows="4" maxlength="20000"></textarea></label><div class="command-actions"><button class="primary" type="submit">Salvar anotação</button><button type="button" id="command-note-cancel" class="outline">Limpar</button></div><p id="command-note-feedback" role="status"></p></form></section><label class="command-note-search">Filtrar anotações<input id="command-note-search" type="search" placeholder="Buscar no caderno…"></label><div id="command-note-list" class="command-note-list"></div>
+</section>
+<section id="master-panel-arquivo" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-arquivo" hidden><div id="master-workspace-extra"></div><div id="interativa-mestre"></div></section>
+<section id="master-panel-enigmas" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-enigmas" hidden>
+  <header class="master-enigma-heading"><div><h3>Enigmas da sessão</h3><p>Prepare os desafios e libere cada um quando a equipe chegar à cena.</p></div>
+    <button type="button" id="master-create-riddle" class="primary">Criar enigma</button>
+  </header>
+  <label class="master-riddle-filter">Mostrar enigmas
+    <select id="master-riddle-filter"><option value="todos">Todos</option><option value="oculto">Ocultos</option><option value="disponivel">Disponíveis</option><option value="resolvido">Resolvidos</option></select>
+  </label>
+  <p id="master-riddle-count" role="status"></p>
+  <div id="interativa-enigmas-mestre" class="investigacao-interativa"></div>
+</section>
+<section id="master-panel-base" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-base" hidden>
+  <div id="master-team-base"></div>
+</section>
+<section id="master-panel-combate" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-combate" hidden>
       <section class="cs-combat-manager" aria-labelledby="cs-cm-title">
         <header class="cs-cm-header">
-          <div class="cs-cm-brand"><span class="eyebrow">ARQUIVO DE INVESTIGADORES · ACESSO DO MESTRE</span><h3 id="cs-cm-title"><span aria-hidden="true">⚔</span> GERENCIADOR DE COMBATE</h3><p>Controle a iniciativa, os combatentes e o andamento da cena.</p></div>
+          <div class="cs-cm-brand"><span class="eyebrow">INVESTIGADORES DA MESA</span><h3 id="cs-cm-title"><span aria-hidden="true">⚔</span> GERENCIADOR DE COMBATE</h3><p>Controle a iniciativa, os combatentes e o andamento da cena.</p></div>
           <div class="cs-cm-header-actions"><button type="button" id="cs-cm-roll" class="outline">⚄ ROLAR INICIATIVA</button><button type="button" id="cs-cm-add" class="outline">＋ ADICIONAR COMBATENTE</button><button type="button" id="cs-cm-reset" class="outline">↻ REINICIAR COMBATE</button></div>
         </header>
         <div class="cs-cm-layout">
-          <section class="cs-cm-column cs-cm-initiative"><div class="cs-cm-section-heading"><h4>▰ ORDEM DE INICIATIVA</h4><span id="cs-cm-round" class="cs-cm-round-badge">RODADA 1</span></div><div id="cs-cm-list" class="cs-cm-list"></div><button type="button" id="cs-cm-next" class="primary cs-cm-next">▷ PRÓXIMO TURNO</button><p id="cs-cm-turn" class="cs-cm-turn">AGUARDANDO COMBATENTES</p><span id="cs-cm-count" class="cs-cm-count">0 COMBATENTES</span></section>
-          <section class="cs-cm-column cs-cm-dossier"><div id="cs-cm-detail"></div></section>
+          <section class="cs-cm-column cs-cm-initiative"><div class="cs-cm-section-heading"><h4>▰ ORDEM DE INICIATIVA</h4><span id="cs-cm-round" class="cs-cm-round-badge">RODADA 1</span></div><div id="cs-cm-list" class="cs-cm-list"></div><button type="button" id="cs-cm-prev" class="outline">Turno anterior</button><button type="button" id="cs-cm-next" class="primary cs-cm-next">▷ PRÓXIMO TURNO</button><p id="cs-cm-turn" class="cs-cm-turn">AGUARDANDO COMBATENTES</p><span id="cs-cm-count" class="cs-cm-count">0 COMBATENTES</span></section>
+          <section class="cs-cm-column cs-cm-dossier"><p id="cs-cm-feedback" role="status" aria-live="polite"></p><div id="cs-cm-detail"></div></section>
           <aside class="cs-cm-column cs-cm-sidebar"><h4>ϟ AÇÕES RÁPIDAS</h4><div class="cs-cm-quick-actions"><button type="button" data-cm-action="damage">⚔ Aplicar dano</button><button type="button" data-cm-action="heal">＋ Curar</button><button type="button" data-cm-action="san">◉ Alterar sanidade</button><button type="button" data-cm-action="pe">✳ Alterar PE</button><button type="button" data-cm-action="condition">◆ Adicionar condição</button><button type="button" data-cm-action="remove-condition">× Remover condição</button></div><h4 class="cs-cm-tools-heading">⚒ FERRAMENTAS</h4><div class="cs-cm-quick-actions"><button type="button" id="cs-cm-open-dice">⚄ Rolagem de Dados ↗</button><button type="button" id="cs-cm-open-sheet">♙ Ficha do Personagem ↗</button></div></aside>
         </div>
-        <div class="cs-cm-log-box"><div class="cs-cm-log-title"><h4>▤ REGISTRO DO COMBATE</h4><button id="cs-cm-clear-log" class="outline" type="button">▤ LIMPAR REGISTRO</button></div><div id="cs-cm-log" class="cs-cm-log"></div></div>
+        <div class="cs-cm-log-box"><div class="cs-cm-log-title"><h4>▤ REGISTRO DO COMBATE</h4><button id="cs-cm-clear-log" class="outline" type="button">▤ LIMPAR REGISTRO</button></div><div id="cs-cm-log" class="cs-cm-log"></div><div id="master-combat-tools"></div></div>
+        <div id="cs-cm-sharing" class="cs-cm-header-actions" hidden>
+          <button type="button" id="cs-cm-publish" class="outline">Compartilhar combate</button>
+          <button type="button" id="cs-cm-unpublish" class="outline">Parar de compartilhar</button>
+          <p id="cs-cm-share-status" role="status"></p>
+        </div>
         <p class="cs-cm-disclaimer">As fichas vinculadas continuam conectadas aos recursos originais. Combatentes avulsos e o histórico ficam salvos neste navegador.</p>
       </section>
       <dialog id="cs-cm-dialog" class="cs-cm-dialog"><form id="cs-cm-form" class="cs-cm-form"><h3>Adicionar combatente</h3><label>Usar ficha existente<select id="cs-cm-sheet"><option value="">Combatente avulso (sem ficha)</option></select></label><label>Nome<input id="cs-cm-name" required maxlength="80" placeholder="Ex.: Cultista"></label><div class="cs-cm-fields"><label>Vida máxima<input id="cs-cm-hp" type="number" min="1" max="9999" value="10" required></label><label>Defesa<input id="cs-cm-defense" type="number" min="0" max="999" value="10" required></label><label>Iniciativa<input id="cs-cm-initiative" type="number" min="-99" max="999" value="0" required></label></div><div class="cs-cm-dialog-actions"><button id="cs-cm-cancel" type="button" class="outline">CANCELAR</button><button class="primary" type="submit">ADICIONAR</button></div></form></dialog>
+      </section>
+      <section id="master-panel-fichas" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-fichas" hidden>
+        <div class="players-access-workspace">
       <section class="master-players-panel master-dossier-panel" aria-labelledby="master-players-title">
         <header class="master-players-heading">
           <div>
-            <span class="eyebrow">ARQUIVO DE INVESTIGADORES · ACESSO DO MESTRE</span>
-            <h3 id="master-players-title">FICHAS DOS JOGADORES</h3>
+            <span class="eyebrow">INVESTIGADORES DA MESA</span>
+            <h3 id="master-players-title">Fichas dos jogadores</h3>
             <p>Escolha um investigador para consultar o dossiê e abrir a ficha completa.</p>
           </div>
-          <div class="master-dossier-head-actions"><button type="button" id="master-open-player-dossier" class="primary">▤ VER FICHAS DOS JOGADORES</button><button type="button" id="master-players-refresh" class="outline">↻ ATUALIZAR FICHAS</button></div>
+          <div class="master-dossier-head-actions"><button type="button" id="master-open-player-dossier" class="primary">▤ ABRIR GALERIA DE FICHAS</button><button type="button" id="master-players-refresh" class="outline">↻ ATUALIZAR FICHAS</button></div>
         </header>
         <div class="master-dossier-toolbar">
           <label class="master-dossier-search" for="master-players-search">
@@ -981,52 +1171,49 @@
             <p class="master-players-empty">Selecione um investigador para visualizar o dossiê.</p>
           </div>
         </div>
+        <div class="player-sheet-tools">
+        <details class="player-shared-sheets"><summary>Fichas compartilhadas com a mesa</summary><div id="lista-fichas-compartilhadas" class="records"></div></details>
+        <details class="sheet-backup-tools"><summary>Salvar e recuperar fichas</summary>
+          <p>Fichas locais pertencem a esta conta, navegador e endereço. Baixe uma cópia para guardar ou transferir. Fichas compartilhadas dependem da conexão com a campanha.</p>
+          <button type="button" id="exportar-fichas" class="outline">Baixar cópia</button>
+          <button type="button" id="importar-fichas" class="outline">Importar cópia</button>
+          <button type="button" id="recuperar-fichas" class="outline">Recuperar cópia anterior</button>
+          <input type="file" id="arquivo-backup-fichas" accept=".json,application/json" hidden>
+        </details>
+        </div>
       </section>
-      <!-- Controles internos preservados para compatibilidade, fora da interface do mestre. -->
-      <div id="mestre-controles-internos" hidden aria-hidden="true" style="display:none!important">
-      <details id="mestre-configuracao" class="master-disclosure">
-        <summary>◈ &nbsp; CONFIGURAÇÃO E COMPARTILHAMENTO DA CAMPANHA</summary>
-        <div class="master-setup">
-          <form id="form-campanha" class="panel form-interno">
-            <h3>◈ CAMPANHA</h3>
-            <label>Nome da campanha
-              <input id="campanha-nome" required placeholder="Nome da campanha">
-            </label>
-            <label>Premissa e informações
-              <textarea id="campanha-descricao" rows="4"
-                        placeholder="Resumo, ambientação ou informações importantes"></textarea>
-            </label>
-            <button class="primary" type="submit">SALVAR CAMPANHA</button>
+      <section class="player-access-panel command-card" aria-labelledby="player-access-title">
+        <header class="master-section-intro"><span class="eyebrow">CONVITES</span><h3 id="player-access-title">Convidar jogadores</h3><p>Compartilhe o link ou o código para os jogadores entrarem na campanha.</p></header>
+        <div class="player-access-layout">
+          <section class="player-access-invite">
+            <button id="criar-campanha-compartilhada" class="primary" type="button">CRIAR GRUPO E GERAR CONVITE</button>
+            <div id="campaign-tab-invite-panel" class="campaign-tab-invite-panel" hidden>
+              <label for="campaign-tab-code-value">Código do grupo</label>
+              <div class="campaign-invite-row"><input id="campaign-tab-code-value" aria-label="Código do grupo" readonly><button id="campaign-tab-copy-code" class="outline" type="button">COPIAR CÓDIGO</button></div>
+              <label for="campaign-tab-invite-value">Link de convite</label>
+              <div class="campaign-invite-row"><input id="campaign-tab-invite-value" aria-label="Link de convite da campanha" readonly><button id="campaign-tab-copy-invite" class="outline" type="button">COPIAR LINK</button></div>
+              <p id="campaign-tab-invite-status" class="muted" role="status" aria-live="polite"></p>
+            </div>
+            <p id="compartilhamento-status-jogador" class="muted" role="status" aria-live="polite"></p>
+            <p id="compartilhamento-status" class="muted" role="status" aria-live="polite"></p>
+          </section>
+          <details id="player-campaign-settings" class="player-campaign-settings">
+            <summary>Dados da campanha</summary>
+          <form id="form-campanha" class="player-campaign-data">
+            <label>Nome da campanha<input id="campanha-nome" required placeholder="Ex.: O Caso do Arquivo Cinza"></label>
+            <label>Premissa e informações<textarea id="campanha-descricao" rows="3" placeholder="Resumo, ambientação ou informações importantes"></textarea></label>
+            <button class="outline" type="submit">SALVAR DADOS</button>
             <p id="campanha-status" class="muted" role="status" aria-live="polite"></p>
           </form>
-
-          <section class="panel campaign-sharing">
-            <h3>◈ FICHAS COMPARTILHADAS</h3>
-            <p class="muted">
-              Compartilhe fichas de PJs com os jogadores. NPCs ficam visíveis
-              apenas para o mestre.
-            </p>
-            <div class="sharing-actions">
-              <button id="criar-campanha-compartilhada" class="primary" type="button">
-                CRIAR CAMPANHA COMPARTILHADA
-              </button>
-              <form id="form-entrar-campanha" class="join-campaign-form">
-                <label for="codigo-campanha">Código da campanha</label>
-                <input id="codigo-campanha" autocomplete="off" required
-                       pattern="[a-fA-F0-9]{16}" maxlength="16"
-                       placeholder="Código de 16 caracteres">
-                <button class="outline" type="submit">ENTRAR NA CAMPANHA</button>
-              </form>
-            </div>
-            <p id="compartilhamento-status" class="muted" role="status" aria-live="polite"></p>
-            <div id="lista-fichas-compartilhadas" class="records"></div>
-          </section>
+            <button id="remover-campanha" class="outline" type="button" hidden>Remover campanha</button>
+          </details>
         </div>
-      </details>
-
-      
-
-      <details id="mestre-objetivos" class="master-disclosure">
+      </section>
+        </div>
+      </section>
+      <div id="mestre-controles-internos">
+      <section id="master-panel-objetivos" class="master-workspace-panel" role="tabpanel" aria-labelledby="master-tab-objetivos" hidden>
+      <details open id="mestre-objetivos" class="master-disclosure">
         <summary>✦ &nbsp; OBJETIVOS DA CAMPANHA</summary>
         <div class="master-disclosure-content">
           <form id="form-objetivo" class="panel form-interno">
@@ -1042,14 +1229,178 @@
           <div id="lista-objetivos" class="records"></div>
         </div>
       </details>
+      </section>
       </div>
+      </div>
+
+      <section id="master-view-players" class="master-player-preview" hidden>
+        <header class="master-player-preview-heading">
+          <span class="eyebrow">CÓDIGO SOMBRIO · MESA DE INVESTIGAÇÃO</span>
+          <h3>Visão dos Jogadores</h3>
+          <p>Acompanhe o combate e consulte as fichas e pistas da mesa.</p>
+          <div id="visitor-player-actions" class="visitor-player-actions" hidden>
+            <button type="button" id="visitor-next-step" class="primary"></button>
+            <button type="button" id="visitor-create-sheet" class="primary" hidden>CRIAR MINHA FICHA</button>
+            <button type="button" id="visitor-open-sheets" class="outline">VER MINHAS FICHAS</button>
+          </div>
+        </header>
+        <p id="master-player-preview-status" class="master-player-preview-status" role="status" aria-live="polite"></p>
+        <nav class="player-view-tabs" role="tablist" aria-label="Seções da visão dos jogadores">
+          <button type="button" class="player-view-tab is-active" role="tab" id="player-view-tab-records" data-player-view-tab="records" aria-controls="player-panel-records" aria-selected="true">
+            <span class="player-view-icon" aria-hidden="true">⌕</span><span class="player-view-tab-copy"><strong>Continuar investigação</strong><small><span id="player-tab-record-count">0 registros</span></small></span>
+          </button>
+          <button type="button" class="player-view-tab" role="tab" id="player-view-tab-sheets" data-player-view-tab="sheets" aria-controls="player-panel-sheets" aria-selected="false" tabindex="-1">
+            <span class="player-view-icon" aria-hidden="true">♙</span><span class="player-view-tab-copy"><strong>Fichas</strong><small><span id="master-player-sheet-count">0</span> compartilhadas</small></span>
+          </button>
+          <button type="button" class="player-view-tab" role="tab" id="player-view-tab-combat" data-player-view-tab="combat" aria-controls="player-panel-combat" aria-selected="false" tabindex="-1">
+            <span class="player-view-icon" aria-hidden="true">⚔</span><span class="player-view-tab-copy"><strong>Combate</strong><small id="player-tab-combat-state">Mesa de combate</small></span>
+          </button>
+          <button type="button" class="player-view-tab" role="tab" id="player-view-tab-base" data-player-view-tab="base" aria-controls="player-panel-base" aria-selected="false" tabindex="-1">
+            <span class="player-view-icon" aria-hidden="true">⌂</span><span class="player-view-tab-copy"><strong>Base da equipe</strong><small>Caixa e melhorias</small></span>
+          </button>
+        </nav>
+        <section id="player-panel-base" class="player-view-panel" role="tabpanel" aria-labelledby="player-view-tab-base" hidden><div id="player-team-base"></div></section>
+        <section id="player-panel-combat" class="player-view-panel" role="tabpanel" aria-labelledby="player-view-tab-combat" hidden>
+          <section class="command-card player-combat-card" aria-labelledby="player-combat-title">
+            <div class="command-card-top"><h3 id="player-combat-title">Combate</h3></div>
+            <div id="player-combat-status" role="status" aria-live="polite" aria-atomic="true">Aguardando o mestre compartilhar um combate.</div>
+            <details class="player-combat-initiative"><summary>Ordem dos turnos</summary><ol id="player-combat-order" class="records" aria-label="Ordem de iniciativa"></ol></details>
+            <div id="player-combat-characters" class="player-combat-characters"></div><div id="player-combat-tools"></div>
+            <p id="player-combat-feedback" role="status" aria-live="polite"></p>
+          </section>
+        </section>
+        <section id="player-panel-sheets" class="player-view-panel" role="tabpanel" aria-labelledby="player-view-tab-sheets" hidden>
+          <section class="command-card">
+            <div class="command-card-top"><h3>Fichas compartilhadas</h3></div>
+            <div id="master-player-preview-sheets"></div>
+          </section>
+        </section>
+        <section id="player-panel-records" class="player-view-panel player-investigation-hub" role="tabpanel" aria-labelledby="player-view-tab-records">
+          <header class="player-investigation-heading">
+            <span class="eyebrow">CAMPANHA ATIVA</span>
+            <h3 id="player-investigation-campaign">Investigação da mesa</h3>
+            <div class="player-investigation-goal">
+              <strong>Objetivo atual</strong>
+              <p id="player-investigation-objective">Aguardando o mestre publicar um objetivo.</p>
+            </div>
+            <div id="player-investigation-clue-block" class="player-investigation-clue" hidden>
+              <strong>Última pista destacada pelo mestre</strong>
+              <p id="player-investigation-clue"></p>
+            </div>
+          </header>
+          <section id="player-investigation-news" class="player-investigation-disclosure" hidden>
+            <h3>Novidades na investigação</h3>
+            <ul id="player-investigation-news-list"></ul>
+            <button type="button" id="player-investigation-news-seen" class="outline">Marcar como vistas</button>
+          </section>
+          <div id="player-workspace-extra"></div>
+          <details id="player-archive-disclosure" class="player-investigation-disclosure">
+            <summary>Pistas e documentos</summary>
+          <section id="player-investigation-section" class="player-investigation-section" aria-labelledby="player-investigation-title">
+            <header><span class="eyebrow">ARQUIVO COMPARTILHADO</span><h3 id="player-investigation-title">Investigações liberadas</h3><p>Casos, pistas e documentos que o mestre liberou para os jogadores.</p></header>
+            <details class="player-record-summary">
+              <summary>Resumo do que foi liberado <span id="master-player-record-count">0</span></summary>
+              <div id="master-player-preview-records"></div>
+            </details>
+            <section id="player-discoveries" hidden>
+              <h4>Descobertas dos enigmas</h4>
+              <div id="player-discoveries-list"></div>
+            </section>
+            <div id="player-investigation-area"></div>
+          </section>
+          </details>
+          <div id="interativa-jogador"><p id="player-board-empty" class="command-muted">Conecte-se a uma campanha para abrir o quadro da equipe.</p></div>
+          <div id="interativa-enigmas" class="investigacao-interativa player-enigma-surface"><p id="player-riddle-empty" class="command-muted">Os enigmas liberados pelo mestre aparecerão aqui.</p></div>
+        </section>
+        <p class="master-player-preview-note">Fichas de NPCs, anotações privadas e conteúdo reservado ficam fora desta visão. Os jogadores também têm acesso à rolagem de dados e às próprias fichas.</p>
+      </section>
     </section>
   </main>
+
 
   <footer>◈ CÓDIGO SOMBRIO · SISTEMA DE INVESTIGAÇÃO</footer>
 </div>
 
-<script type="module" src="script.js?v=20261128-ref2"></script>
+<section id="investigacao-interativa" class="investigacao-interativa" hidden>
+  <nav id="player-desktop-nav" aria-label="Atalhos da investigação" hidden>
+    <button type="button" class="outline" id="player-desktop-sheet">Minha ficha</button>
+    <button type="button" class="outline" id="player-desktop-dice">Dados</button>
+    <button type="button" class="outline" id="player-desktop-clues">Pistas</button>
+  </nav>
+  <details open id="investigation-board-details">
+    <summary id="investigation-board-heading">Quadro de investigação dos jogadores</summary>
+    <p>Crie cartões com suas observações e conecte suas ideias às pistas liberadas. Os cartões e as hipóteses ficam visíveis para a mesa.</p>
+    <div class="quadro-mobile-controls">
+      <label>Categoria do quadro
+        <select id="quadro-categoria">
+          <option value="0">Pistas</option><option value="1">Suspeitos</option><option value="2">Perguntas em aberto</option>
+        </select>
+      </label>
+      <button id="quadro-conexoes" class="outline" type="button" aria-pressed="false">Ver conexões</button>
+    </div>
+    <div class="quadro-investigacao" data-quadro></div>
+    <ul data-ligacoes hidden></ul>
+    <details id="adicionar-cartao-quadro" hidden>
+      <summary>Adicionar cartão</summary>
+      <form id="form-cartao-quadro">
+        <label>Tipo<select name="tipo"><option>Pista</option><option>Suspeito</option><option>Pergunta em aberto</option></select></label>
+        <label>Título<input name="titulo" maxlength="100" required></label>
+        <label>O que você observou?<textarea name="texto" rows="2" maxlength="500"></textarea></label>
+        <button class="primary" type="submit">Adicionar ao quadro</button>
+      </form>
+    </details>
+    <form id="form-ligacao" hidden>
+      <label>Primeiro cartão<select name="de" required></select></label>
+      <label>Segundo cartão<select name="para" required></select></label>
+      <label>Hipótese da mesa<input name="motivo" maxlength="300" required></label>
+      <button class="primary" type="submit">Ligar cartões</button>
+    </form>
+  </details>
+  <div id="investigation-riddles-placeholder" hidden></div>
+  <details id="investigation-riddles-details">
+    <summary id="investigation-phone-heading">Enigmas da mesa</summary>
+    <div class="celulares-investigacao" data-celulares></div>
+    <form id="form-celular" hidden>
+      <header class="enigma-form-heading"><div><small>FERRAMENTA DO MESTRE</small><h4>Criar enigma</h4><p>Configure o bloqueio e o conteúdo que será revelado.</p></div></header>
+      <section class="enigma-form-section">
+        <h5>Identificação e acesso</h5>
+        <div class="enigma-form-grid">
+          <label>Tipo de enigma<select name="tipo"><option>Celular</option><option>Cofre</option><option>Terminal</option><option>Fechadura eletrônica</option><option>Trava do carro</option><option>Cadeado do Tetrarca</option></select></label>
+          <label>Nome do enigma<input name="titulo" maxlength="100" required placeholder="Ex.: Celular de Gabriel"></label>
+          <label>Caso relacionado<input name="caso" maxlength="100" placeholder="Vincule ao caso"></label>
+          <label data-pin-field>PIN de 4 a 8 dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required placeholder="Somente números"></label>
+          <label data-standard-field class="enigma-field-wide">Dica visível aos jogadores<input name="dica" maxlength="240" placeholder="Uma pista para ajudar a descobrir a senha"></label>
+          <label data-standard-field class="enigma-field-wide">Informação extra após o PIN<textarea name="conteudo" rows="3" maxlength="3000" placeholder="Nota ou informação encontrada ao desbloquear (opcional para celular)."></textarea></label>
+        </div>
+      </section>
+      <section class="enigma-form-section carro-editor" data-car-field hidden>
+        <h5>Sequência secreta · apenas o mestre</h5>
+        <div data-car-controls></div>
+        <label>Texto do recibo<textarea name="carroDica" rows="2" maxlength="240">Fecha duas vezes, faz barulho e abre.</textarea></label>
+        <label>Descoberta no porta-luvas<textarea name="carroConteudo" rows="3" maxlength="3000">Você encontrou o endereço da oficina de Gabriel no porta-luvas.</textarea></label>
+      </section>
+      <section class="enigma-form-section enigma-phone-editor" data-phone-field>
+        <div class="enigma-phone-heading"><div><h5>Conteúdo do celular</h5><p>Mensagens e contatos só aparecem após o jogador desbloquear o aparelho.</p></div><span>REVELADO PELO PIN</span></div>
+        <div class="enigma-phone-grid">
+          <div class="telefone-contato-editor">
+            <div class="telefone-contato-top"><div><strong>Contatos e conversas</strong><p>Crie cada contato e adicione as mensagens trocadas com ele.</p></div><button type="button" class="outline" data-add-contact>＋ Adicionar contato</button></div>
+            <div data-contact-editor></div>
+          </div>
+        </div>
+      </section>
+      <section class="enigma-form-section">
+        <h5>Dicas graduais · reservadas ao mestre</h5>
+        <label>Dica leve<textarea name="dicaLeve" rows="2" maxlength="1000"></textarea></label>
+        <label>Dica direta<textarea name="dicaDireta" rows="2" maxlength="1000"></textarea></label>
+      </section>
+      <label class="enigma-release-choice"><input type="checkbox" name="liberarEnigma"> Liberar aos jogadores agora</label>
+      <button class="primary" type="submit">Salvar enigma</button>
+    </form>
+  </details>
+  <p role="status"></p>
+</section>
+
+<script type="module" src="script.js?v=20261129-progressao"></script>
 <script src="ambiente.js"></script>
 </body>
 </html>

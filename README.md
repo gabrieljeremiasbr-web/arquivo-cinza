@@ -6,9 +6,9 @@ Site de RPG de investigação, com fichas, campanhas, dados e área do mestre.
 
 - `index.html`: interface.
 - `style.css`: estilos.
-- `script.js`: lógica e integração com Firebase.
+- `script.js`: lógica, autenticação e sincronização com Supabase.
 - `ambiente.js`: áudio.
-- `firestore.rules`: regras para aplicar no projeto Firebase. Enviar este arquivo ao GitHub não aplica as regras automaticamente.
+- `supabase/migrations/`: esquema do banco, políticas RLS e funções da campanha.
 
 ## Executar
 
@@ -16,7 +16,7 @@ Sirva a pasta com um servidor HTTP, como Live Server no VS Code. O JavaScript pr
 
 ## Imagens
 
-Os sete arquivos enviados estão em `imagem/`, preservados no formato original.
+Os recursos de imagem estão em `imagem/`, preservados no formato original.
 
 - `logo.png`: logo da entrada e ícone da aba.
 - `investigacao.jpg`: fundo da interface e do login.
@@ -25,7 +25,7 @@ Os sete arquivos enviados estão em `imagem/`, preservados no formato original.
 
 ## Serviços externos
 
-Firebase Auth e Firestore, biblioteca Three.js via CDN e áudio do YouTube. Login e sincronização dependem da configuração do projeto Firebase, dos domínios autorizados e das regras publicadas.
+Supabase Auth e Postgres, biblioteca Three.js via CDN e áudio do YouTube. As tabelas compartilhadas usam RLS; fichas e registros são sincronizados pelo Supabase Realtime.
 
 ## Publicação com GitHub Pages
 
@@ -36,4 +36,17 @@ Este site é estático e pode ser publicado pelo GitHub Pages diretamente da bra
 3. Selecione **main** e **/ (root)** e clique em **Save**.
 4. O endereço será: https://gabrieljeremiasbr-web.github.io/arquivo-cinza/
 
-A URL do Lovable não será necessária para acessar o site. Para o login do Firebase funcionar na nova URL, adicione `gabrieljeremiasbr-web.github.io` em **Firebase Console → Authentication → Settings → Authorized domains**. Confira também as regras do Firestore. O GitHub Pages não publica automaticamente essas regras.
+A URL do Lovable não será necessária para acessar o site. Em **Supabase Dashboard → Authentication → URL Configuration**, defina o endereço publicado como Site URL e adicione-o à lista de Redirect URLs. O endereço atual é `https://arquivo-cinza-central.buffbongo4.chatgpt.site`.
+
+
+
+## Painel reutilizável da mesa
+Abra Área do mestre → Arquivo de investigação. Use Novo registro, selecione a categoria e salve. Tudo começa reservado. Liberar aos jogadores compartilha o registro inteiro, incluindo atributos e dificuldade; mantenha as informações secretas em outro registro reservado. Duplicar cria uma cópia reservada. Importar registros existentes copia casos, anotações e personagens presentes neste navegador, sem alterar os originais.
+
+Sem campanha conectada, os registros e o histórico são rascunhos por conta neste navegador. Dados locais do endereço antigo não são transferidos automaticamente para o novo endereço. Conecte a campanha existente na configuração para usar registros compartilhados. Os dados animados ficam no painel; o histórico guarda as últimas 100 rolagens e mostra as 30 mais recentes.
+
+### Contas e dados antigos
+O login e as campanhas do Firebase não são importados automaticamente para o Supabase. Cada participante precisa criar uma conta nova no site. O Firebase antigo não é apagado. Dados locais deste navegador podem ser copiados para a nova conta quando a sessão antiga do Firebase ainda estiver salva; campanhas compartilhadas antigas precisam ser recriadas no Supabase.
+
+### Manutenção
+A extensão está em painel-mestre.js e painel-mestre.css. A integração ao Supabase está em script.js. As telas originais e o gerenciador de combate foram mantidos.
