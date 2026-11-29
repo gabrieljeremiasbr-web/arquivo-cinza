@@ -1112,6 +1112,7 @@ $('form-personagem').onsubmit = async e => {
     relacao: Math.max(0, Number(fichaExistente?.relacao) || 0),
     ataques: fichaExistente?.ataques || [],
     inventario: fichaExistente?.inventario || [],
+    evolucao: fichaExistente?.evolucao || {pp:0,historico:[],usos:{}},
     tipo
   };
 
@@ -1401,7 +1402,7 @@ function abrirFicha(idFicha) {
   const abaAnterior = !$('tela-ficha').hidden && personagemAberto === idFicha
     ? document.querySelector('#tela-ficha .sheet-tab.active')?.dataset.aba || 'resumo'
     : 'resumo';
-  const abaDeRetorno = ['resumo','combate','inventario','perfil'].includes(abaAnterior)
+  const abaDeRetorno = ['resumo','combate','inventario','perfil','evolucao'].includes(abaAnterior)
     ? abaAnterior : 'resumo';
   const telaAnterior = document.querySelector('.app-pagina:not([hidden])');
   if (telaAnterior && telaAnterior.id !== 'tela-ficha') telaAnteriorFicha = telaAnterior.id;
@@ -1601,6 +1602,7 @@ function abrirFicha(idFicha) {
 
   mostrarAtaques(personagem);
   preencherResumoFicha(personagem,somenteLeitura);
+  painelEvolucao(personagem,$('aba-evolucao'));
   selecionarAba(abaDeRetorno);
   $('ficha-caminho-nome').textContent = personagem.titulo || 'INVESTIGADOR';
   $('ficha-acesso-label').textContent = somenteLeitura ? '◈ ACESSO DE LEITURA' : '◈ FICHA EDITÁVEL';
@@ -2410,6 +2412,7 @@ function renderizarFichasJogadoresMestre() {
     recursos.append(cartao);
   }
   detalhe.append(recursos);
+  const painelPP=document.createElement('section');painelPP.className='panel';detalhe.append(painelPP);painelEvolucao(ficha,painelPP);
 
   const conteudo = criar('div', 'master-dossier-columns');
   const atributos = criar('section', 'master-dossier-box');
@@ -4523,3 +4526,52 @@ $('logout-button').onclick = async () => {
     alert('Não foi possível sair da conta.');
   }
 };
+function painelEvolucao(ficha,area){
+ area.replaceChildren();
+ const e=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n;};
+ const ev=ficha.evolucao||{pp:0,historico:[],usos:{}};
+ const compartilhada=campanhaCompartilhada.fichas.some(f=>f.id===ficha.id);
+ const pode=!compartilhada||campanhaCompartilhada.papel==='mestre';
+ area.append(e('h3','◈ EVOLUÇÃO'),e('p','PP disponíveis: '+ev.pp),e('p',compartilhada?'Somente o mestre pode aprovar mudanças.':'Ficha local: alterações pelo responsável neste navegador.'));
+ const status=e('p','');area.append(status);
+ let ocupado=false;
+ async function aplicar(custo,descricao,mutar){
+ if(!pode||ocupado)return;ocupado=true;
+ try{
+ const lista=carregar('personagens');
+ const original=compartilhada?campanhaCompartilhada.fichas.find(f=>f.id===ficha.id):lista.find(f=>f.id===ficha.id);
+ if(!original)throw Error('Ficha não encontrada.');
+ const f=JSON.parse(JSON.stringify(original));
+ f.evolucao ||= {pp:0,historico:[],usos:{}};
+ if(f.evolucao.pp<custo)throw Error('PP insuficientes.');
+ mutar(f);f.evolucao.pp-=custo;
+ f.evolucao.historico.push({texto:descricao,data:new Date().toISOString()});
+ if(compartilhada)await salvarFichaCompartilhada(f);
+ else{lista[lista.findIndex(x=>x.id===f.id)]=f;if(!salvar('personagens',lista))throw Error('Falha ao salvar.');}
+ if(!$('tela-ficha').hidden&&personagemAberto===f.id)abrirFicha(f.id);
+ atualizarPainelMestre();
+ if(area.isConnected)painelEvolucao(f,area);
+ }catch(err){status.textContent=err.message;}finally{ocupado=false;}
+ }
+ function botao(t,fn){const b=e('button',t);b.type='button';b.className='outline';b.style.margin='4px';b.onclick=fn;area.append(b);}
+ if(pode){
+ botao('Conceder PP',()=>{const n=Number(prompt('Quantidade de PP:'));if(Number.isInteger(n)&&n>0&&n<=1000)aplicar(-n,'Recompensa: +'+n+' PP',()=>{});});
+ botao('Treinamento / conquista',()=>{const t=prompt('Descrição:');if(t?.trim())aplicar(0,t.trim(),()=>{});});
+ if(fichaUsaRegrasAntigas(ficha)){
+ botao('Atributo +1 (5 PP)',()=>{const k=prompt('Atributo: '+Object.keys(ficha.atributos||{}).join(', '));if(!Object.hasOwn(ficha.atributos||{},k))return;aplicar(5,'Atributo '+k+' +1',f=>{if(Number(f.atributos[k])>=5)throw Error('Limite de 5 atingido.');f.atributos[k]=Number(f.atributos[k])+1;});});
+ for(const k of ['pv','san','pe'])botao(k.toUpperCase()+' máximo +1 (2 PP)',()=>aplicar(2,k.toUpperCase()+' máximo +1',f=>{f[k]=Number(f[k]||0)+1;}));
+ botao('Evoluir perícia (1 ou 2 PP)',()=>{const n=prompt('Nome exato: '+periciasRPGLegado.map(p=>p[0]).join(', '));if(!periciasRPGLegado.some(p=>p[0]===n))return;const v=Number(ficha.pericias?.[n]||0);if(v>=15)return;aplicar(v?2:1,'Perícia: '+n,f=>{f.pericias||={};f.pericias[n]=Math.min(15,Number(f.pericias[n]||0)+5);});});
+ botao('Habilidade (3 PP)',()=>{const t=prompt('Nome e efeito aprovado:');if(t?.trim())aplicar(3,'Habilidade: '+t.trim(),f=>{f.habilidades=Array.isArray(f.habilidades)?f.habilidades:String(f.habilidades||'').split(/\r?\n/).filter(Boolean);f.habilidades.push(t.trim());});});
+ botao('Validar uso de perícia',()=>{const n=prompt('Nome exato: '+periciasRPGLegado.map(p=>p[0]).join(', '));if(!periciasRPGLegado.some(p=>p[0]===n))return;aplicar(0,'Uso validado: '+n,f=>{f.evolucao.usos||={};f.evolucao.usos[n]=(f.evolucao.usos[n]||0)+1;if(f.evolucao.usos[n]>=10){f.pericias||={};f.pericias[n]=Math.min(15,Number(f.pericias[n]||0)+5);f.evolucao.usos[n]=0;}});});
+ }else area.append(e('p','Ficha de Ordem Paranormal: mantenha a progressão de NEX e as regras do sistema. PP não alteram atributos ou perícias nesta ficha.'));
+ }
+ area.append(e('h4','Usos validados (10 para evoluir)'),e('p',Object.entries(ev.usos||{}).map(([k,v])=>k+': '+v+'/10').join(' · ')||'Nenhum uso registrado.'),e('h4','Histórico'));
+ for(const h of [...(ev.historico||[])].reverse())area.append(e('p',new Date(h.data).toLocaleDateString('pt-BR')+' — '+h.texto));
+}
+function instalarEvolucao(){
+ const tabs=document.querySelector('#tela-ficha .sheet-tabs');
+ const b=document.createElement('button');b.className='sheet-tab';b.type='button';b.id='aba-tab-evolucao';b.dataset.aba='evolucao';b.setAttribute('role','tab');b.setAttribute('aria-controls','aba-evolucao');b.setAttribute('aria-selected','false');b.textContent='✦ EVOLUÇÃO';tabs.append(b);
+ const p=document.createElement('section');p.id='aba-evolucao';p.className='sheet-page panel';p.hidden=true;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);document.querySelector('#aba-resumo').after(p);
+ b.onclick=()=>selecionarAba('evolucao');
+}
+instalarEvolucao();
