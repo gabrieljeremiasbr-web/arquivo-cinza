@@ -1,0 +1,38 @@
+/* Código Sombrio — organização leve para jogar */
+.session-quickbar{
+  display:grid;grid-template-columns:1.35fr repeat(5,minmax(105px,1fr));gap:10px;
+  align-items:stretch;margin:18px 0 24px;padding:12px;
+  border:1px solid #3c3037;border-radius:12px;
+  background:linear-gradient(135deg,#171316,#111013);
+}
+.session-quickbar-heading{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:8px 12px;min-width:0}
+.session-quickbar-heading strong{font-size:14px;color:#f2e7eb;font-weight:600}
+.session-quickbar-heading small{font-size:11px;line-height:1.45;color:#ad9ca3}
+.session-quickbar>button{
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;
+  min-width:0;min-height:76px;padding:11px 12px;text-align:left;
+  border:1px solid #44343d;border-radius:9px;background:#1b171b;color:#eee4e8;
+  transition:background .18s,border-color .18s,transform .18s;
+}
+.session-quickbar>button>span{font-size:18px;color:#d78b9c;line-height:1}
+.session-quickbar>button strong{font-size:12px;font-weight:600}
+.session-quickbar>button small{font-size:10px;color:#aa9ba1}
+.session-quickbar>button:hover{background:#2a1b22;border-color:#8b4659;transform:translateY(-1px)}
+.session-quickbar>button:focus-visible{outline:2px solid #e58ca4;outline-offset:3px}
+@media(max-width:900px){
+ .session-quickbar{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .session-quickbar-heading{grid-column:1/-1;padding:5px 7px 9px}
+}
+@media(max-width:520px){
+ .session-quickbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:9px;margin:13px 0 18px}
+ .session-quickbar-heading{grid-column:1/-1}
+ .session-quickbar>button{min-height:62px;padding:9px}
+}
+@media(prefers-reduced-motion:reduce){.session-quickbar>button{transition:none}}
+/* Deixa as áreas de trabalho mais fáceis de percorrer. */
+.app-pagina{scroll-margin-top:18px}
+.app-pagina .section-heading{margin-bottom:18px}
+.app-pagina .section-heading p{max-width:720px;line-height:1.65}
+.app-pagina :is(.panel, .master-workspace-panel){border-radius:10px}
+.app-pagina :is(input,select,textarea):focus-visible{outline:2px solid #d87991;outline-offset:2px}
+button{ -webkit-tap-highlight-color:transparent }
