@@ -17,18 +17,7 @@ export function iniciarPainel(api) {
  const asideSummary=el('section',null,'arquivo-dossier-summary');asideSummary.append(el('small','VISÃO GERAL'),el('h4','Este dossiê'));const summaryRows=el('div',null,'arquivo-summary-rows');asideSummary.append(summaryRows);aside.append(asideSummary,el('small','TESTES & DESTINO'),el('h4','Mesa de dados'));const dicebox=el('div',null,'arquivo-dice-buttons');aside.append(dicebox);const qty=el('input');qty.type='number';qty.min='1';qty.max='20';qty.value='1';const qlabel=el('label','Quantidade de dados');qlabel.append(qty);aside.append(qlabel);const result=el('output','Escolha um dado','arquivo-dice-result');result.setAttribute('aria-live','polite');aside.append(result); const hist=el('div',null,'arquivo-history');aside.append(el('h4','Últimas rolagens'),hist);
  let rows=[],stop=null,context='',playerPreview=false,rolling=false,activeSection='records';let history=[];
  const key=()=>api.localKey('arquivo-painel');const read=()=>{try{return JSON.parse(localStorage.getItem(key())||'[]')}catch{return []}};
- function ensureStoryClues(){
-  const current=read();
-  const clues=[
-   {id:'historia-ultima-madrugada-pista-fotografia-2006',tipo:'Pista',titulo:'Fotografia antiga — dezembro de 2006',caso:'A Última Madrugada',texto:'Uma fotografia mostra seis jovens e está datada de dezembro de 2006. Registre quem reconhece as pessoas, o local e por que essa imagem pode estar ligada à casa.',liberado:false},
-   {id:'historia-ultima-madrugada-pista-foto-floresta',tipo:'Pista',titulo:'Fotografia recente tirada da floresta',caso:'A Última Madrugada',texto:'Bruno encontra uma fotografia atual dos amigos, aparentemente tirada da floresta. A imagem indica que alguém observava o grupo antes ou durante a chegada à casa.',liberado:false},
-   {id:'historia-ultima-madrugada-pista-chave-enferrujada',tipo:'Pista',titulo:'Chave enferrujada',caso:'A Última Madrugada',texto:'Uma chave enferrujada é encontrada junto às descobertas no andar superior. Sua fechadura correspondente ainda precisa ser identificada.',liberado:false},
-   {id:'historia-ultima-madrugada-pista-porao-interditado',tipo:'Pista',titulo:'O porão interditado',caso:'A Última Madrugada',texto:'Gabriel revela que o porão está interditado. A informação de que a casa foi alugada por um preço baixo torna essa área um ponto importante da investigação.',liberado:false}
-  ];
-  const known=new Set(current.map(item=>item.id));
-  const additions=clues.filter(item=>!known.has(item.id));
-  if(additions.length){localStorage.setItem(key(),JSON.stringify([...additions,...current]));}
- }
+
 
  const role=()=>api.context().papel; const canEdit=()=>role()!=='jogador'&&!playerPreview;
  const masterMount=document.getElementById('master-panel-arquivo'),playerMount=document.getElementById('player-investigation-area');
@@ -65,7 +54,7 @@ export function iniciarPainel(api) {
    fields[name]=input;labels[name]=l;l.append(input);parent.append(l);return input;
   }
   const main=section('Dados do registro','arquivo-editor-grid');
-  const type=field('tipo','Categoria','select',main);tipos.forEach(t=>type.add(new Option(t,t)));type.value=record.tipo||(activeSection==='clues'?'Pista':'Caso');
+  const type=field('tipo','Categoria','select',main);tipos.forEach(t=>type.add(new Option(t,t)));type.value=activeSection==='clues'?'Pista':(record.tipo||'Caso');type.disabled=activeSection==='clues';
   field('titulo','Título','input',main).required=true;
   field('caso','Caso relacionado (opcional)','input',main).placeholder='Vincule a um caso da investigação';
   const content=field('texto','Descrição e conteúdo','textarea',main);content.rows=5;content.classList.add('arquivo-field-wide');content.placeholder='Registre o que o grupo precisa consultar…';
@@ -135,6 +124,6 @@ export function iniciarPainel(api) {
  add.onclick=()=>editor(activeSection==='clues'?{tipo:'Pista',liberado:false}:{});preview.onclick=()=>{playerPreview=!playerPreview;render()};[search,category,visibility].forEach(n=>n.addEventListener('input',render));
  masterMount?.append(root);
  const entry=el('button','◈ Arquivo da mesa','outline');entry.type='button';entry.onclick=()=>{api.open();if(role()==='jogador')document.getElementById('master-view-tab-players')?.click();else document.getElementById('master-tab-arquivo')?.click();root.scrollIntoView({behavior:'smooth'})};entry.className='menu-card';document.querySelector('#painel-principal .dashboard-tools .menu').append(entry);
- async function sync(){const c=api.context();entry.textContent=c.papel==='jogador'?'♙ Investigações liberadas':'◈ Arquivo da mesa';const next=[c.uid,c.codigo,c.papel].join(':');if(context===next)return;context=next;stop?.();stop=null;rows=[];playerPreview=false;if(!c.uid){history=[];drawHistory();render();return}ensureStoryClues();try{history=JSON.parse(localStorage.getItem(api.localKey('arquivo-rolagens'))||'[]')}catch{history=[]}drawHistory();if(!c.uid){render();return}if(!c.codigo){rows=read();msg('Modo rascunho privado · salvo neste navegador. Para jogar em grupo, conecte uma campanha em Configuração.');render();return}msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre':'Jogador'} · conectando…`);render();stop=api.subscribe(c,items=>{if(context!==next)return;rows=items;msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre · escolha o que liberar':'Jogador · somente conteúdo liberado'}`);render()},()=>msg('Arquivo compartilhado indisponível. As regras do Firestore precisam permitir esta coleção; nenhum conteúdo reservado foi carregado.'));}
+ async function sync(){const c=api.context();entry.textContent=c.papel==='jogador'?'♙ Investigações liberadas':'◈ Arquivo da mesa';const next=[c.uid,c.codigo,c.papel].join(':');if(context===next)return;context=next;stop?.();stop=null;rows=[];playerPreview=false;if(!c.uid){history=[];drawHistory();render();return}try{history=JSON.parse(localStorage.getItem(api.localKey('arquivo-rolagens'))||'[]')}catch{history=[]}drawHistory();if(!c.uid){render();return}if(!c.codigo){rows=read();msg('Modo rascunho privado · salvo neste navegador. Para jogar em grupo, conecte uma campanha em Configuração.');render();return}msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre':'Jogador'} · conectando…`);render();stop=api.subscribe(c,items=>{if(context!==next)return;rows=items;msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre · escolha o que liberar':'Jogador · somente conteúdo liberado'}`);render()},()=>msg('Arquivo compartilhado indisponível. As regras do Firestore precisam permitir esta coleção; nenhum conteúdo reservado foi carregado.'));}
  return {sync, records: () => rows.filter(r => role() !== 'jogador' || r.liberado).map(r => ({...r})), playerRecords: () => rows.filter(r => r.liberado).map(({testeMestre,...r}) => ({...r}))};
 }
