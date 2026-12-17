@@ -138,3 +138,12 @@ dialog.arquivo-dialog::backdrop{background:#050306d9;backdrop-filter:blur(4px)}
  #tela-mestre .master-script-intro h3{font-size:19px}
  #tela-mestre .master-riddle-guide{padding:13px}
 }
+
+
+/* Área dedicada para preparar e liberar pistas sem misturar com o arquivo geral */
+.arquivo-clue-mode{display:grid;gap:6px;margin:4px 0 12px;padding:15px 17px;border:1px solid #654052;border-left:3px solid #d05b78;border-radius:9px;background:linear-gradient(140deg,#21151c,#151116)}
+.arquivo-clue-mode strong{color:#f5dce5;font-size:14px}
+.arquivo-clue-mode p{margin:0;color:#c4adb8;font-size:12px;line-height:1.65}
+.arquivo-workspace:has(.arquivo-clue-mode:not([hidden])) .arquivo-tools{border-color:#684052}
+.arquivo-workspace:has(.arquivo-clue-mode:not([hidden])) .arquivo-tools button:nth-of-type(2){border-color:#a74660}
+@media(max-width:600px){.arquivo-clue-mode{padding:12px}}
