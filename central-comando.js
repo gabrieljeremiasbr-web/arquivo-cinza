@@ -42,6 +42,45 @@ export function iniciarCentral(api) {
     const rows=api.read('anotacoes');const old=rows.find(r=>r.id===id)||{};
     if(api.save('anotacoes',[...rows.filter(r=>r.id!==id),{...old,id,titulo,descricao}])){resetNote();api.refresh();$('command-note-feedback').textContent='Anotação salva.';}
   };
+  function ensureUltimaMadrugadaScript(){
+    const rows=api.read('anotacoes');
+    const title='A Última Madrugada — roteiro do mestre';
+    if(rows.some(r=>r.id==='roteiro-base-ultima-madrugada'||r.titulo===title))return;
+    const descricao=`CAMPANHA: A Última Madrugada
+GÊNERO: terror slasher / mistério
+SEGREDO DO MESTRE: o responsável é conhecido como “O Silencioso”. Mantenha sua identidade e motivação ocultas até a revelação.
+
+PREMISSA
+Seis amigos chegam a uma casa isolada. A energia e o sinal desaparecem, um dos amigos some e surge a mensagem: “Antes do amanhecer, vocês vão descobrir por que estão aqui”.
+
+PERSONAGENS DO GRUPO
+Carlos, Isabela, Bruno, Melissa, Gabriel e Laura.
+
+ROTEIRO POR CENAS
+1. CHEGADA À CASA — sexta-feira, 18h42.
+Apresente a casa isolada e o grupo chegando. Dê espaço para conversas e exploração inicial antes de a situação ficar ameaçadora.
+
+2. O PRIMEIRO SINAL.
+A energia e o sinal deixam de funcionar. Um amigo desaparece. O grupo recebe a mensagem: “Antes do amanhecer, vocês vão descobrir por que estão aqui”.
+
+3. BARULHO NO ANDAR SUPERIOR.
+Uma pancada é ouvida no andar de cima. Bruno decide investigar. Durante a exploração, surgem a fotografia antiga, a fotografia recente e a chave enferrujada (detalhes separados na área Pistas).
+
+4. O PORÃO INTERDITADO.
+Gabriel conta que o porão está interditado e que o aluguel barato foi parte do motivo para escolherem a casa. Use essa informação para direcionar a investigação sem revelar de imediato o que há no local.
+
+5. ESCALADA E REVELAÇÃO.
+Aumente a tensão conforme o grupo conecta as pistas. O Silencioso permanece como ameaça; não revele identidade ou motivação antes do momento dramático adequado.
+
+6. DESFECHO.
+Conduza a conclusão a partir das escolhas e consequências da mesa. A identidade e a motivação do Silencioso devem ser reveladas pela história, não antecipadas neste roteiro.
+
+LEMBRETES DO MESTRE
+- Não entregue as pistas automaticamente: libere cada uma na área Pistas quando os personagens a encontrarem.
+- Preserve a autonomia dos jogadores e deixe as consequências das escolhas acontecerem.
+- As pistas cadastradas são rascunhos privados e podem ser editadas antes da sessão.`;
+    api.save('anotacoes',[...rows,{id:'roteiro-base-ultima-madrugada',titulo:title,descricao}]);
+  }
   function renderNotes(){
     const root=$('command-note-list');root.replaceChildren();const term=$('command-note-search').value.toLocaleLowerCase('pt-BR');
     const rows=api.read('anotacoes').slice().reverse().filter(r=>[r.titulo,r.descricao].join(' ').toLocaleLowerCase('pt-BR').includes(term));
@@ -62,7 +101,7 @@ export function iniciarCentral(api) {
     const readonly=context.papel==='jogador';
     for(const id of ['command-note-form'])$(id).querySelectorAll('input,select,textarea,button').forEach(n=>n.disabled=readonly);
   }
-  function render(){if(!api.context().uid)return;overview();renderNotes();search();}
+  function render(){if(!api.context().uid)return;ensureUltimaMadrugadaScript();overview();renderNotes();search();}
   window.addEventListener('command-data-change',render);
   return {render};
 }
