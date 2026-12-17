@@ -88,3 +88,38 @@ button{ -webkit-tap-highlight-color:transparent }
   #painel-principal .central-character-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr}
   #painel-principal .central-character-actions button{width:100%;min-height:43px}
 }
+
+
+/* Revisão geral: menos atalhos repetidos e hierarquia mais clara */
+#painel-principal .dashboard-tools{
+  margin:0;
+  padding:12px 14px;
+  border:1px solid #40313a;
+  border-radius:10px;
+  background:#171317;
+}
+#painel-principal .dashboard-tools h3{
+  margin:0 0 8px;
+  color:#e9d6dc;
+  font-size:13px;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+#painel-principal .dashboard-tools .menu{
+  display:grid;
+  grid-template-columns:minmax(0,420px);
+  gap:0;
+  margin:0;
+}
+#painel-principal .dashboard-tools .menu-card{
+  width:100%;
+  min-height:54px;
+  padding:9px 12px;
+}
+#painel-principal .session-quickbar{
+  margin-top:0;
+}
+@media(max-width:650px){
+  #painel-principal .dashboard-tools{padding:10px}
+  #painel-principal .dashboard-tools .menu{grid-template-columns:minmax(0,1fr)}
+}
