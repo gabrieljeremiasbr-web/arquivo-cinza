@@ -36,3 +36,55 @@
 .app-pagina :is(.panel, .master-workspace-panel){border-radius:10px}
 .app-pagina :is(input,select,textarea):focus-visible{outline:2px solid #d87991;outline-offset:2px}
 button{ -webkit-tap-highlight-color:transparent }
+
+
+/* Ajustes de conforto visual e organização da mesa */
+#painel-principal{display:grid;gap:16px}
+#painel-principal>.intro{margin-bottom:0}
+#painel-principal .session-quickbar{
+  margin:0;padding:13px;border-color:#45343b;
+  background:linear-gradient(135deg,#191519,#141115);
+  box-shadow:0 8px 24px #0002;
+}
+#painel-principal .session-quickbar-heading .eyebrow{font-size:9px;letter-spacing:2px}
+#painel-principal .session-quickbar>button{background:#201a20;border-color:#493640}
+#painel-principal .session-quickbar>button:hover{background:#2b2028;border-color:#a15b70}
+#painel-principal .active-campaign-card,
+#painel-principal .central-empty-campaign,
+#painel-principal .central-character-card,
+#painel-principal .central-campaign-picker{
+  box-shadow:0 8px 24px #0002;
+}
+#painel-principal .central-empty-campaign{padding:20px}
+#painel-principal .central-empty-campaign p,
+#painel-principal .central-character-copy p{line-height:1.55}
+#painel-principal .central-character-card{gap:14px}
+#painel-principal .dashboard-tools{
+  padding:16px;border:1px solid #40313a;border-radius:11px;
+  background:linear-gradient(145deg,#191519,#141115);
+}
+#painel-principal .dashboard-tools h3{font-family:Georgia,serif;font-size:19px}
+#painel-principal .dashboard-tools .menu{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#painel-principal .dashboard-tools .menu-card{
+  min-height:76px;border-color:#493640;background:#201a20;
+  transition:border-color .18s,background .18s;
+}
+#painel-principal .dashboard-tools .menu-card:hover{
+  transform:none;background:#2a2027;border-color:#a15b70;
+  box-shadow:0 5px 15px #0003;
+}
+#painel-principal .central-campaign-picker{padding:15px 17px}
+#painel-principal .central-campaign-picker>summary{font-weight:600}
+.app-pagina .section-heading h2{letter-spacing:1.5px}
+.app-pagina .back{min-height:42px}
+.app-pagina :is(.panel,.form-interno,.campaign-sharing){box-shadow:0 8px 22px #0002}
+@media(max-width:760px){
+  #painel-principal .dashboard-tools .menu{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+  #painel-principal{gap:11px}
+  #painel-principal .dashboard-tools{padding:12px}
+  #painel-principal .central-character-card{grid-template-columns:52px minmax(0,1fr)}
+  #painel-principal .central-character-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr}
+  #painel-principal .central-character-actions button{width:100%;min-height:43px}
+}
