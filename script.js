@@ -6116,37 +6116,65 @@ selecionarAbaMestre('resumo');
 const arquivoOrganizado = document.getElementById('arquivo-workspace');
 if (arquivoOrganizado) document.getElementById('master-panel-arquivo').append(arquivoOrganizado);
 
-// Cópias portáveis: não dependem do endereço ou do armazenamento deste navegador.
+// Formato aberto de intercâmbio: JSON portátil para outros sistemas de RPG.
 $('exportar-fichas').onclick = () => {
   const fichas = fichasDaMesa();
   if (!fichas.length) { alert('Nenhuma ficha carregada para exportar.'); return; }
-  const url = URL.createObjectURL(new Blob([JSON.stringify({formato:'codigo-sombrio-fichas',versao:1,fichas}, null, 2)], {type:'application/json'}));
-  const link = document.createElement('a');link.href=url;link.download='codigo-sombrio-fichas-'+new Date().toISOString().slice(0,10)+'.json';link.click();
+  const pacote = {
+    format: 'rpg-character-sheets',
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    source: 'Codigo Sombrio',
+    description: 'Formato aberto: cada ficha preserva seus campos e estruturas originais.',
+    fichas
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(pacote, null, 2)], {type:'application/json'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'fichas-rpg-' + new Date().toISOString().slice(0,10) + '.json';
+  link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 $('importar-fichas').onclick = () => $('arquivo-backup-fichas').click();
 $('arquivo-backup-fichas').onchange = async event => {
-  const arquivo = event.target.files[0];
+  const arquivo = event.target.files?.[0];
   if (!arquivo) return;
   try {
     const conteudo = JSON.parse(await arquivo.text());
-    const fichas = conteudo.fichas;
-    if (conteudo.formato !== 'codigo-sombrio-fichas' || !Array.isArray(fichas) || !fichas.every(f => f && typeof f.id === 'string' && typeof f.titulo === 'string' && f.atributos && typeof f.atributos === 'object')) throw Error('Arquivo inválido');
+    // Aceita o formato aberto, o backup antigo do Código Sombrio e uma ficha avulsa.
+    const fichas = Array.isArray(conteudo) ? conteudo
+      : Array.isArray(conteudo.fichas) ? conteudo.fichas
+      : (conteudo && typeof conteudo === 'object' && (conteudo.titulo || conteudo.nome) ? [conteudo] : null);
+    const formatoAceito = Array.isArray(conteudo)
+      || ['rpg-character-sheets', 'codigo-sombrio-fichas'].includes(conteudo?.format || conteudo?.formato);
+    if (!formatoAceito || !Array.isArray(fichas) || !fichas.length
+      || !fichas.every(f => f && typeof f === 'object'
+        && (typeof f.titulo === 'string' || typeof f.nome === 'string')
+        && (f.atributos === undefined || (f.atributos && typeof f.atributos === 'object')))) {
+      throw Error('Arquivo incompatível');
+    }
     const atuais = carregar('personagens');
     const ids = new Set(atuais.map(f => f.id));
     const novas = [];
-    for (const ficha of fichas) {
+    for (const original of fichas) {
+      const ficha = {...original, id: typeof original.id === 'string' && original.id ? original.id : id(),
+        titulo: original.titulo || original.nome};
       if (ids.has(ficha.id)) continue;
-      ids.add(ficha.id);novas.push(ficha);
+      ids.add(ficha.id);
+      novas.push(ficha);
     }
-    if (!novas.length) {alert('Todas as fichas desse arquivo já estão salvas neste navegador.');return;}
+    if (!novas.length) { alert('Todas as fichas desse arquivo já estão salvas aqui.'); return; }
     if (!confirm('Importar ' + novas.length + ' ficha(s) como cópias locais privadas, sem substituir as atuais?')) return;
-    if (salvar('personagens', [...atuais,...novas])) {
-      atualizarPainelMestre();renderizarGaleriaFichas();
-      alert('Fichas importadas neste navegador.');
+    if (salvar('personagens', [...atuais, ...novas])) {
+      atualizarPainelMestre();
+      renderizarGaleriaFichas();
+      alert('Fichas importadas. Os dados originais foram preservados.');
     }
-  } catch {alert('Não foi possível importar. Selecione um arquivo JSON exportado pelo botão Baixar cópia.');}
-  finally {event.target.value='';}
+  } catch {
+    alert('Não foi possível importar. Use um arquivo JSON no formato aberto RPG Character Sheets ou uma ficha JSON compatível.');
+  } finally {
+    event.target.value = '';
+  }
 };
 $('recuperar-fichas').onclick = () => {
   try {
