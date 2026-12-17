@@ -44,42 +44,66 @@ export function iniciarCentral(api) {
   };
   function ensureUltimaMadrugadaScript(){
     const rows=api.read('anotacoes');
-    const title='A Última Madrugada — roteiro do mestre';
-    if(rows.some(r=>r.id==='roteiro-base-ultima-madrugada'||r.titulo===title))return;
-    const descricao=`CAMPANHA: A Última Madrugada
-GÊNERO: terror slasher / mistério
-SEGREDO DO MESTRE: o responsável é conhecido como “O Silencioso”. Mantenha sua identidade e motivação ocultas até a revelação.
+    const title='Caso 01 — O desaparecimento de Gabriel | Roteiro do mestre';
+    if(rows.some(r=>r.id==='roteiro-caso-01-gabriel'||r.titulo===title))return;
+    const descricao=`CASO 01 — O DESAPARECIMENTO DE GABRIEL
+ROTEIRO PRIVADO DO MESTRE
 
 PREMISSA
-Seis amigos chegam a uma casa isolada. A energia e o sinal desaparecem, um dos amigos some e surge a mensagem: “Antes do amanhecer, vocês vão descobrir por que estão aqui”.
+Gabriel desapareceu. As primeiras buscas indicam que ele se envolveu com pessoas perigosas, mas a verdade está dividida entre a família, um antigo amigo e os rastros deixados nos lugares que frequentava.
 
-PERSONAGENS DO GRUPO
-Carlos, Isabela, Bruno, Melissa, Gabriel e Laura.
+OBJETIVO DOS INVESTIGADORES
+Descobrir o que aconteceu com Gabriel, entender sua ligação com Carlos Cabanga e encontrá-lo antes que seja tarde.
 
-ROTEIRO POR CENAS
-1. CHEGADA À CASA — sexta-feira, 18h42.
-Apresente a casa isolada e o grupo chegando. Dê espaço para conversas e exploração inicial antes de a situação ficar ameaçadora.
+CENA 1 — A CASA DE GABRIEL
+Os investigadores começam na casa de Gabriel. Ao vasculhar o local, encontram sinais de que ele estava envolvido em alguma atividade suspeita ou ilegal. Não explique de imediato o que era: deixe que os jogadores formulem hipóteses a partir dos objetos e documentos encontrados.
 
-2. O PRIMEIRO SINAL.
-A energia e o sinal deixam de funcionar. Um amigo desaparece. O grupo recebe a mensagem: “Antes do amanhecer, vocês vão descobrir por que estão aqui”.
+GANCHO
+As descobertas levam o grupo a procurar a mãe de Gabriel.
 
-3. BARULHO NO ANDAR SUPERIOR.
-Uma pancada é ouvida no andar de cima. Bruno decide investigar. Durante a exploração, surgem a fotografia antiga, a fotografia recente e a chave enferrujada (detalhes separados na área Pistas).
+CENA 2 — O CARRO ABANDONADO
+No caminho, os investigadores encontram o carro de Gabriel. Há marcas de sangue e indícios de que o porta-malas foi usado para transportar alguém. Não há sinais claros de que Gabriel tenha conseguido se defender. Entre os pertences está o endereço da oficina onde ele trabalha.
 
-4. O PORÃO INTERDITADO.
-Gabriel conta que o porão está interditado e que o aluguel barato foi parte do motivo para escolherem a casa. Use essa informação para direcionar a investigação sem revelar de imediato o que há no local.
+GANCHO
+O endereço aponta para a oficina. O grupo pode ir até lá agora ou continuar procurando informações com a família.
 
-5. ESCALADA E REVELAÇÃO.
-Aumente a tensão conforme o grupo conecta as pistas. O Silencioso permanece como ameaça; não revele identidade ou motivação antes do momento dramático adequado.
+CENA 3 — A OFICINA (VISITA ANTECIPADA)
+Se os jogadores forem à oficina antes de obter a chave, encontram o local revirado, pegadas de sangue e sinais de passagem recente. Uma área ou compartimento permanece trancado. A chave necessária ainda está em outro ponto da investigação.
 
-6. DESFECHO.
-Conduza a conclusão a partir das escolhas e consequências da mesa. A identidade e a motivação do Silencioso devem ser reveladas pela história, não antecipadas neste roteiro.
+CENA 4 — A MÃE DE GABRIEL
+Ao ser interrogada, a mãe conta que Gabriel discutia frequentemente com a irmã, Letícia, e com Marcos, um antigo amigo de quem se afastou. Ela não sabe tudo sobre os conflitos, mas confirma que as relações estavam tensas.
+
+GANCHO
+Marcos e Letícia tornam-se pessoas importantes para a investigação.
+
+CENA 5 — MARCOS E O TRABALHO
+Marcos inicialmente evita explicar o motivo do afastamento e não revela qual era o trabalho de Gabriel. Se os investigadores conquistarem sua confiança ou insistirem, ele conta sobre Carlos Cabanga, um dos chefes da máfia, e alerta que se aproximar dele é perigoso. Marcos afirma que Letícia sabe do que ele está falando.
+
+ATAQUE À CASA
+Depois de falar demais, quatro homens invadem o local para intimidar Marcos e os investigadores. Eles dizem que o grupo está fazendo perguntas demais. Inicia-se um combate. Após o confronto, os investigadores podem revistar os invasores e encontrar a chave da oficina.
+
+CENA 6 — LETÍCIA
+Os investigadores interrogam Letícia. As respostas e evidências revelam que ela está envolvida no conflito e tentou assassinar o próprio irmão. Gabriel, porém, conseguiu fugir antes de ser capturado.
+
+GANCHO
+Os rastros levam de volta à oficina.
+
+CENA 7 — O RESGATE DE GABRIEL
+Com a chave, os investigadores conseguem acessar a área trancada da oficina. Lá encontram Gabriel ferido, em estado crítico e quase morto. O grupo precisa retirá-lo dali e decidir como lidar com ele.
+
+CENA 8 — A REVELAÇÃO NO ESCRITÓRIO
+Quando os investigadores chegam ao escritório para interrogar Gabriel ou levá-lo sob custódia, encontram homens ligados à máfia mortos no local. A cena levanta novas perguntas: quem chegou antes deles, o que aconteceu ali e por que Gabriel era tão importante?
+
+ENCERRAMENTO DO CASO
+Termine a sessão com as consequências das escolhas do grupo e deixe as perguntas em aberto para o próximo capítulo.
 
 LEMBRETES DO MESTRE
-- Não entregue as pistas automaticamente: libere cada uma na área Pistas quando os personagens a encontrarem.
-- Preserve a autonomia dos jogadores e deixe as consequências das escolhas acontecerem.
-- As pistas cadastradas são rascunhos privados e podem ser editadas antes da sessão.`;
-    api.save('anotacoes',[...rows,{id:'roteiro-base-ultima-madrugada',titulo:title,descricao}]);
+- Não revele a ligação de Gabriel com a máfia antes dos jogadores encontrarem as pistas.
+- Marcos não conta tudo logo no primeiro contato.
+- A visita antecipada à oficina deve mostrar rastros, mas não permitir acesso à área trancada sem a chave.
+- A tentativa de assassinato por Letícia deve ser descoberta por investigação, não entregue gratuitamente.
+- A identidade de quem matou os homens no escritório não está definida neste roteiro; decida ou revele isso em uma etapa posterior.`;
+    api.save('anotacoes',[...rows,{id:'roteiro-caso-01-gabriel',titulo:title,descricao}]);
   }
   function renderNotes(){
     const root=$('command-note-list');root.replaceChildren();const term=$('command-note-search').value.toLocaleLowerCase('pt-BR');
