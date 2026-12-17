@@ -10,6 +10,7 @@
 <meta name="description" content="Código Sombrio: central de investigação para RPG com fichas, casos, dados e área do mestre.">
 <link rel="stylesheet" href="painel-mestre.css?v=7">
 <link rel="stylesheet" href="progressao.css?v=1">
+<link rel="stylesheet" href="sessao-simples.css?v=1">
 </head>
 <body>
 
@@ -93,6 +94,14 @@
         <h2>CENTRAL DE INVESTIGAÇÃO</h2>
         <p id="welcome-message">Selecione uma área para começar.</p>
       </div>
+      <nav class="session-quickbar" aria-label="Atalhos rápidos da sessão">
+        <div class="session-quickbar-heading"><span class="eyebrow">MODO MESA</span><strong>Preparado para jogar</strong><small>Abra direto o que você precisa durante a sessão.</small></div>
+        <button type="button" data-tela="tela-personagens"><span aria-hidden="true">♙</span><strong>Personagens</strong><small>Fichas</small></button>
+        <button type="button" data-tela="tela-dados"><span aria-hidden="true">⚄</span><strong>Dados</strong><small>Rolagens</small></button>
+        <button type="button" data-tela="tela-casos"><span aria-hidden="true">▣</span><strong>Casos</strong><small>Pistas</small></button>
+        <button type="button" data-tela="tela-anotacoes"><span aria-hidden="true">✎</span><strong>Anotações</strong><small>Registros</small></button>
+        <button type="button" data-tela="tela-mestre"><span aria-hidden="true">♜</span><strong>Mestre</strong><small>Controles</small></button>
+      </nav>
       <section id="active-campaign-card" class="active-campaign-card" aria-labelledby="active-campaign-title" hidden>
         <span class="eyebrow">CAMPANHA ATIVA</span>
         <h3 id="active-campaign-title"></h3>
