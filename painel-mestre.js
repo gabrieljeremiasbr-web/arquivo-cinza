@@ -19,6 +19,26 @@ export function iniciarPainel(api) {
  const key=()=>api.localKey('arquivo-painel');const read=()=>{try{return JSON.parse(localStorage.getItem(key())||'[]')}catch{return []}};
 
 
+ function ensureGabrielClues(){
+  if(role()==='jogador')return;
+  const current=read();
+  const clues=[
+   ['gabriel-pista-casa-documentos','Documentos suspeitos na casa de Gabriel','Na casa de Gabriel, os investigadores encontram objetos e documentos que indicam envolvimento com atividades suspeitas. O conteúdo específico deve ser definido pelo mestre conforme a investigação.'],
+   ['gabriel-pista-carro-sangue','Carro de Gabriel com sangue','O carro de Gabriel está abandonado e apresenta marcas de sangue. Não há sinais claros de que ele tenha conseguido se defender.'],
+   ['gabriel-pista-porta-malas','Indícios no porta-malas','O porta-malas apresenta sinais de que pode ter sido usado para transportar alguém.'],
+   ['gabriel-pista-endereco-oficina','Endereço da oficina','Entre os pertences ou documentos encontrados no carro está o endereço da oficina onde Gabriel trabalha.'],
+   ['gabriel-pista-pegadas-oficina','Pegadas de sangue na oficina','A oficina parece ter sido revirada. Há pegadas de sangue e sinais de passagem recente. Uma área permanece trancada.'],
+   ['gabriel-pista-mae-conflitos','Relato da mãe de Gabriel','A mãe conta que Gabriel discutia frequentemente com a irmã, Letícia, e com Marcos, um antigo amigo de quem se afastou.'],
+   ['gabriel-pista-marcos-carlos','O relato de Marcos sobre Carlos Cabanga','Marcos revela que Gabriel conseguiu um trabalho ligado a Carlos Cabanga, um dos chefes da máfia. Ele alerta que se aproximar desse homem é perigoso e afirma que Letícia sabe mais sobre o assunto.'],
+   ['gabriel-pista-chave-oficina','Chave da oficina','Depois do confronto com os quatro invasores, os investigadores podem encontrar uma chave que abre a área trancada da oficina.'],
+   ['gabriel-pista-leticia','O envolvimento de Letícia','As evidências e o interrogatório apontam que Letícia estava envolvida no conflito e tentou assassinar o irmão. Gabriel conseguiu fugir.'],
+   ['gabriel-pista-gabriel-ferido','Gabriel encontrado na oficina','Na área trancada da oficina, os investigadores encontram Gabriel ferido, em estado crítico e quase morto.'],
+   ['gabriel-pista-escritorio-mortos','Mortos no escritório','Ao chegarem ao escritório, os investigadores encontram homens ligados à máfia mortos. Quem os matou e o que aconteceu ali ainda precisam ser esclarecidos.']
+  ].map(([id,titulo,texto])=>({id,tipo:'Pista',titulo,caso:'Caso 01 — O desaparecimento de Gabriel',texto,liberado:false}));
+  const known=new Set(current.map(item=>item.id));
+  const additions=clues.filter(item=>!known.has(item.id));
+  if(additions.length)localStorage.setItem(key(),JSON.stringify([...additions,...current]));
+ }
  const role=()=>api.context().papel; const canEdit=()=>role()!=='jogador'&&!playerPreview;
  const masterMount=document.getElementById('master-panel-arquivo'),playerMount=document.getElementById('player-investigation-area');
  function mountForRole(){const target=role()==='jogador'?playerMount:masterMount;if(target&&root.parentElement!==target)target.append(root)}
@@ -124,6 +144,6 @@ export function iniciarPainel(api) {
  add.onclick=()=>editor(activeSection==='clues'?{tipo:'Pista',liberado:false}:{});preview.onclick=()=>{playerPreview=!playerPreview;render()};[search,category,visibility].forEach(n=>n.addEventListener('input',render));
  masterMount?.append(root);
  const entry=el('button','◈ Arquivo da mesa','outline');entry.type='button';entry.onclick=()=>{api.open();if(role()==='jogador')document.getElementById('master-view-tab-players')?.click();else document.getElementById('master-tab-arquivo')?.click();root.scrollIntoView({behavior:'smooth'})};entry.className='menu-card';document.querySelector('#painel-principal .dashboard-tools .menu').append(entry);
- async function sync(){const c=api.context();entry.textContent=c.papel==='jogador'?'♙ Investigações liberadas':'◈ Arquivo da mesa';const next=[c.uid,c.codigo,c.papel].join(':');if(context===next)return;context=next;stop?.();stop=null;rows=[];playerPreview=false;if(!c.uid){history=[];drawHistory();render();return}try{history=JSON.parse(localStorage.getItem(api.localKey('arquivo-rolagens'))||'[]')}catch{history=[]}drawHistory();if(!c.uid){render();return}if(!c.codigo){rows=read();msg('Modo rascunho privado · salvo neste navegador. Para jogar em grupo, conecte uma campanha em Configuração.');render();return}msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre':'Jogador'} · conectando…`);render();stop=api.subscribe(c,items=>{if(context!==next)return;rows=items;msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre · escolha o que liberar':'Jogador · somente conteúdo liberado'}`);render()},()=>msg('Arquivo compartilhado indisponível. As regras do Firestore precisam permitir esta coleção; nenhum conteúdo reservado foi carregado.'));}
+ async function sync(){const c=api.context();entry.textContent=c.papel==='jogador'?'♙ Investigações liberadas':'◈ Arquivo da mesa';const next=[c.uid,c.codigo,c.papel].join(':');if(context===next)return;context=next;stop?.();stop=null;rows=[];playerPreview=false;if(c.papel!=='jogador')ensureGabrielClues();if(!c.uid){history=[];drawHistory();render();return}try{history=JSON.parse(localStorage.getItem(api.localKey('arquivo-rolagens'))||'[]')}catch{history=[]}drawHistory();if(!c.uid){render();return}if(!c.codigo){rows=read();msg('Modo rascunho privado · salvo neste navegador. Para jogar em grupo, conecte uma campanha em Configuração.');render();return}msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre':'Jogador'} · conectando…`);render();stop=api.subscribe(c,items=>{if(context!==next)return;rows=items;msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre · escolha o que liberar':'Jogador · somente conteúdo liberado'}`);render()},()=>msg('Arquivo compartilhado indisponível. As regras do Firestore precisam permitir esta coleção; nenhum conteúdo reservado foi carregado.'));}
  return {sync, records: () => rows.filter(r => role() !== 'jogador' || r.liberado).map(r => ({...r})), playerRecords: () => rows.filter(r => r.liberado).map(({testeMestre,...r}) => ({...r}))};
 }
