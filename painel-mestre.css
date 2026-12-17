@@ -114,3 +114,27 @@ dialog.arquivo-dialog::backdrop{background:#050306d9;backdrop-filter:blur(4px)}
 .arquivo-spotlight-list{display:grid;gap:6px}.arquivo-spotlight-item{display:grid;gap:3px;min-width:0;padding:9px 10px!important;text-align:left;border:1px solid #382630!important;border-radius:7px!important;background:#141014!important}.arquivo-spotlight-item:hover{background:#21151a!important}
 .arquivo-spotlight-item small{color:#d96e84;font-size:8px;letter-spacing:.08em}.arquivo-spotlight-item strong{overflow:hidden;color:#f1e5df;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.arquivo-spotlight-item span{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:#a9949e;font-size:9px;font-weight:400;line-height:1.4;letter-spacing:0}.arquivo-spotlight-empty{margin:0;padding:9px 10px;color:#9f8c95;font-size:9px;line-height:1.45}
 @media(max-width:480px){.arquivo-spotlights{grid-template-columns:1fr;gap:7px}.arquivo-spotlight{padding:10px}.arquivo-spotlight h4{margin-bottom:7px}.arquivo-spotlight-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.arquivo-spotlight-item{padding:7px!important}.arquivo-spotlight-item strong{font-size:9px}.arquivo-spotlight-item span{font-size:8px}}
+
+
+/* Organização do roteiro privado e dos enigmas interativos do mestre */
+#tela-mestre .master-script-panel{display:grid;gap:16px}
+#tela-mestre .master-script-intro{margin:0;padding:18px;border:1px solid #49303b;border-radius:10px;background:linear-gradient(145deg,#1b1419,#121013)}
+#tela-mestre .master-script-intro h3{margin:5px 0 7px;color:#f3e2e7;font:700 22px Georgia,serif}
+#tela-mestre .master-script-intro p{max-width:760px;margin:0;color:#bca8b2;font-size:13px;line-height:1.7}
+#tela-mestre .master-script-editor{margin:0}
+#tela-mestre .master-script-editor form{display:grid;gap:10px}
+#tela-mestre .master-script-editor form label{display:grid;gap:6px}
+#tela-mestre .master-script-editor textarea{min-height:120px;line-height:1.6}
+#tela-mestre .master-script-panel .command-note-search{margin:0}
+#tela-mestre .master-script-panel .command-note-list{margin:0}
+#tela-mestre .master-riddle-guide{display:grid;gap:7px;margin:14px 0;padding:16px 18px;border:1px solid #543441;border-left:3px solid #bd526c;border-radius:9px;background:#171116}
+#tela-mestre .master-riddle-guide strong{color:#f2dce4;font-size:14px}
+#tela-mestre .master-riddle-guide p{margin:0;color:#c2adb6;font-size:12px;line-height:1.7}
+#tela-mestre .master-riddle-guide b{color:#f0b6c6}
+#tela-mestre #master-panel-enigmas .master-enigma-heading{align-items:center}
+#tela-mestre #master-panel-enigmas .master-riddle-filter{display:grid;gap:6px;max-width:340px;margin:12px 0}
+@media(max-width:600px){
+ #tela-mestre .master-script-intro{padding:14px}
+ #tela-mestre .master-script-intro h3{font-size:19px}
+ #tela-mestre .master-riddle-guide{padding:13px}
+}
