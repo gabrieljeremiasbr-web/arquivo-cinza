@@ -150,8 +150,19 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
       return () => ({ room_key: oferta.room_key, level: oferta.level, price: centavos(preco), benefit: beneficio.value.trim() });
     }, payload => executar('catalog', payload));
   }
+  function alternarLiberacao(oferta) {
+    const liberado = !oferta.released_to_players;
+    executar('catalog', {
+      room_key: oferta.room_key,
+      level: oferta.level,
+      price: oferta.price,
+      benefit: oferta.benefit,
+      released_to_players: liberado
+    });
+  }
   function renderizar() {
     const sessao = contexto();
+    const ehMestre = mestre();
     const target = document.getElementById(sessao.papel === 'jogador' || sessao.previa ? 'player-team-base' : 'master-team-base');
     if (!target) return;
     target.append(root);
@@ -159,7 +170,8 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
     root.replaceChildren();
     const header = elemento('header');
     header.className = 'team-base-header';
-    header.append(elemento('small','CAMPANHA · RECURSOS COMPARTILHADOS'), elemento('h3','Base da equipe'));
+    header.append(elemento('small','CAMPANHA · RECURSOS COMPARTILHADOS'),
+      elemento('h3',ehMestre ? 'Base da equipe · Administração' : 'Evolução da base'));
     if (sessao.codigo && sessao.uid) header.append(botao('Atualizar base', () => { void carregar(true); }));
     root.append(header, status);
     if (!sessao.uid || !sessao.codigo) {
@@ -171,16 +183,25 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
       return;
     }
     if (!dados.base) {
-      root.append(elemento('p','A equipe começa com uma sala simples. Prepare a base para disponibilizar o caixa e as melhorias.'));
-      if (mestre()) root.append(botao('Preparar base', () => executar('initialize')));
+      root.append(elemento('p','A equipe começa com uma sala simples. Prepare a base para disponibilizar as melhorias.'));
+      if (ehMestre) root.append(botao('Preparar base', () => executar('initialize')));
       else root.append(elemento('p','O mestre precisa preparar a base desta campanha.'));
       return;
     }
-    const caixa = painel('Caixa da equipe');
-    caixa.classList.add('team-base-balance');
-    caixa.append(elemento('strong',formatarMoeda(dados.base.balance)),elemento('p','Dinheiro disponível para despesas e melhorias da base.'));
-    if (mestre()) caixa.append(botao('Registrar pagamento', () => dinheiro('entrada')),botao('Registrar despesa', () => dinheiro('saida')));
-    root.append(caixa);
+
+    if (ehMestre) {
+      const caixa = painel('Caixa da equipe');
+      caixa.classList.add('team-base-balance');
+      caixa.append(elemento('strong',formatarMoeda(dados.base.balance)),
+        elemento('p','Dinheiro disponível para despesas e melhorias da base.'));
+      caixa.append(botao('Registrar pagamento', () => dinheiro('entrada')),
+        botao('Registrar despesa', () => dinheiro('saida')));
+      root.append(caixa);
+    } else {
+      const intro = painel('A base de vocês');
+      intro.append(elemento('p','Acompanhem os espaços já construídos e escolham as melhorias que o mestre liberar. Quando uma melhoria estiver disponível, vocês poderão solicitar pelo próprio site.'));
+      root.append(intro);
+    }
 
     const comodos = elemento('div');
     comodos.className = 'team-base-rooms';
@@ -192,31 +213,55 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
       const card = painel(nome);
       card.append(elemento('small','NÍVEL ' + nivel + ' DE 3'));
       card.append(elemento('p',comprado?.benefit || 'Ainda não construído.'));
-      if (proximo) {
-        card.append(elemento('h5','Próxima melhoria · ' + formatarMoeda(proximo.price)),elemento('p',proximo.benefit));
-        if (!sessao.previa) {
-          const operacao = crypto.randomUUID();
-          card.append(botao(pedido ? 'Pedido aguardando aprovação' : 'Solicitar nível ' + proximo.level,
-            () => executar('request', { room_key:key, expected_level:proximo.level, expected_price:proximo.price, expected_benefit:proximo.benefit }, operacao), Boolean(pedido)));
+      if (ehMestre) {
+        if (proximo) {
+          card.append(elemento('h5','Próxima melhoria · ' + formatarMoeda(proximo.price)),
+            elemento('p',proximo.benefit),
+            elemento('small',proximo.released_to_players ? 'VISÍVEL PARA OS JOGADORES' : 'AINDA NÃO LIBERADA'));
+        } else {
+          card.append(elemento('p','Cômodo totalmente equipado.'));
         }
-      } else card.append(elemento('p','Cômodo totalmente equipado.'));
-      const catalogo = elemento('details');
-      catalogo.dataset.baseDetail = key;
-      catalogo.open = detalhesAbertos.has(key);
-      catalogo.append(elemento('summary','Ver os três níveis'));
-      for (const oferta of dados.catalog.filter(item => item.room_key === key).sort((a,b) => a.level - b.level)) {
-        const linha = elemento('div');
-        linha.className = 'team-base-tier';
-        linha.append(elemento('strong','Nível ' + oferta.level + ' · ' + formatarMoeda(oferta.price)),elemento('p',oferta.benefit));
-        if (mestre()) linha.append(botao('Editar preço e benefício', () => editarOferta(oferta)));
-        catalogo.append(linha);
+        const catalogo = elemento('details');
+        catalogo.dataset.baseDetail = key;
+        catalogo.open = detalhesAbertos.has(key);
+        catalogo.append(elemento('summary','Gerenciar níveis e liberação'));
+        for (const oferta of dados.catalog.filter(item => item.room_key === key).sort((a,b) => a.level - b.level)) {
+          const linha = elemento('div');
+          linha.className = 'team-base-tier';
+          linha.append(elemento('strong','Nível ' + oferta.level + ' · ' + formatarMoeda(oferta.price)),
+            elemento('p',oferta.benefit),
+            elemento('small',oferta.released_to_players ? 'Liberada para os jogadores' : 'Oculta dos jogadores'),
+            botao(oferta.released_to_players ? 'Ocultar dos jogadores' : 'Liberar para os jogadores',
+              () => alternarLiberacao(oferta)));
+          linha.append(botao('Editar preço e benefício', () => editarOferta(oferta)));
+          catalogo.append(linha);
+        }
+        card.append(catalogo);
+      } else {
+        if (proximo?.released_to_players) {
+          card.append(elemento('h5','Melhoria liberada · nível ' + proximo.level),
+            elemento('strong',formatarMoeda(proximo.price)),
+            elemento('p',proximo.benefit));
+          if (pedido) {
+            card.append(elemento('p','Já existe um pedido aguardando a aprovação do mestre.'));
+          } else if (!sessao.previa) {
+            const operacao = crypto.randomUUID();
+            card.append(botao('Solicitar esta evolução', () => executar('request', {
+              room_key:key, expected_level:proximo.level, expected_price:proximo.price,
+              expected_benefit:proximo.benefit
+            }, operacao)));
+          }
+        } else if (nivel < 3) {
+          card.append(elemento('p','Nenhuma evolução liberada para este espaço no momento.'));
+        } else {
+          card.append(elemento('p','Cômodo totalmente equipado.'));
+        }
       }
-      card.append(catalogo);
       comodos.append(card);
     }
     root.append(comodos);
 
-    const pedidos = painel('Pedidos de melhoria');
+    const pedidos = painel(ehMestre ? 'Pedidos de evolução para aprovar' : 'Pedidos de evolução da equipe');
     const pendentes = dados.requests.filter(item => item.status === 'pending');
     if (!pendentes.length) pedidos.append(elemento('p','Nenhum pedido aguardando aprovação.'));
     for (const pedido of pendentes) {
@@ -224,8 +269,8 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
       item.className = 'team-base-request';
       item.append(elemento('h5',nomesComodos[pedido.room_key] + ' · nível ' + pedido.level),
         elemento('strong',formatarMoeda(pedido.price)),elemento('p',pedido.benefit),
-        elemento('small',pedido.author_uid === sessao.uid ? 'Seu pedido' : 'Pedido da equipe'));
-      if (mestre()) {
+        elemento('small',pedido.author_uid === sessao.uid ? 'Solicitado por você' : 'Solicitado por outro integrante'));
+      if (ehMestre) {
         const insuficiente = Number(dados.base.balance) < Number(pedido.price);
         if (insuficiente) item.append(elemento('p','Saldo insuficiente. Registre recursos antes de aprovar.'));
         item.append(botao('Aprovar e descontar', () => executar('approve',{request_id:pedido.id}), insuficiente),
@@ -238,7 +283,7 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
       const historico = elemento('details');
       historico.dataset.baseDetail = 'pedidos';
       historico.open = detalhesAbertos.has('pedidos');
-      historico.append(elemento('summary','Pedidos anteriores'));
+      historico.append(elemento('summary','Histórico de evoluções solicitadas'));
       for (const pedido of decididos) {
         historico.append(elemento('p',nomesComodos[pedido.room_key] + ' · nível ' + pedido.level + ' · ' +
           (pedido.status === 'approved' ? 'Aprovado' : 'Recusado') + ' · ' + formatarMoeda(pedido.price)));
@@ -247,23 +292,25 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
     }
     root.append(pedidos);
 
-    const historico = elemento('details');
-    historico.className = 'team-base-panel';
-    historico.dataset.baseDetail = 'caixa';
-    historico.open = detalhesAbertos.has('caixa');
-    historico.append(elemento('summary','Histórico do caixa'));
-    historico.append(elemento('p','Cada entrada, despesa e compra fica registrada aqui. Valores em reais.'));
-    if (!dados.ledger.length) historico.append(elemento('p','Nenhuma movimentação registrada.'));
-    for (const linha of dados.ledger) {
-      const item = elemento('article');
-      item.className = 'team-base-ledger-entry';
-      const sinal = Number(linha.amount) > 0 ? '+' : '';
-      item.append(elemento('strong',sinal + formatarMoeda(linha.amount)),elemento('p',linha.reason),
-        elemento('small',new Date(linha.created_at).toLocaleString('pt-BR') + ' · Saldo após a movimentação ' + formatarMoeda(linha.balance_after)));
-      historico.append(item);
+    if (ehMestre) {
+      const historico = elemento('details');
+      historico.className = 'team-base-panel';
+      historico.dataset.baseDetail = 'caixa';
+      historico.open = detalhesAbertos.has('caixa');
+      historico.append(elemento('summary','Histórico do caixa'));
+      historico.append(elemento('p','Cada entrada, despesa e compra fica registrada aqui. Valores em reais.'));
+      if (!dados.ledger.length) historico.append(elemento('p','Nenhuma movimentação registrada.'));
+      for (const linha of dados.ledger) {
+        const item = elemento('article');
+        item.className = 'team-base-ledger-entry';
+        const sinal = Number(linha.amount) > 0 ? '+' : '';
+        item.append(elemento('strong',sinal + formatarMoeda(linha.amount)),elemento('p',linha.reason),
+          elemento('small',new Date(linha.created_at).toLocaleString('pt-BR') + ' · Saldo após a movimentação ' + formatarMoeda(linha.balance_after)));
+        historico.append(item);
+      }
+      if (dados.ledger.length === limiteHistorico) historico.append(botao('Ver mais movimentações', () => { limiteHistorico += 50; void carregar(true); }));
+      root.append(historico);
     }
-    if (dados.ledger.length === limiteHistorico) historico.append(botao('Ver mais movimentações', () => { limiteHistorico += 50; void carregar(true); }));
-    root.append(historico);
   }
   async function carregar(forcar = false) {
     const sessao = contexto();
@@ -273,7 +320,7 @@ export function iniciarBaseDaEquipe({ banco, contexto }) {
     try {
       const respostas = await Promise.all([
         banco.from('campaign_base').select('balance').eq('campaign_id',sessao.codigo).maybeSingle(),
-        banco.from('campaign_base_catalog').select('room_key,level,price,benefit').eq('campaign_id',sessao.codigo),
+        banco.from('campaign_base_catalog').select('room_key,level,price,benefit,released_to_players').eq('campaign_id',sessao.codigo),
         banco.from('campaign_base_rooms').select('room_key,level,benefit').eq('campaign_id',sessao.codigo),
         banco.from('campaign_base_requests').select('id,author_uid,room_key,level,price,benefit,status,created_at').eq('campaign_id',sessao.codigo).order('created_at',{ascending:false}),
         banco.from('campaign_base_ledger').select('id,amount,reason,balance_after,created_at').eq('campaign_id',sessao.codigo).order('created_at',{ascending:false}).limit(limiteHistorico)
