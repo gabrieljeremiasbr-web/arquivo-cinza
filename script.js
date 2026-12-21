@@ -3597,6 +3597,7 @@ async function ativarCampanhaCompartilhada(codigo, { enviarFichasLocais = true }
   localStorage.setItem(chaveCampanhaCompartilhada(), codigo);
   mostrarFichasCompartilhadas(campanhaCompartilhada.fichas);
 
+  let criandoLuaNPC = false;
   const recarregarFichas = async () => {
     let consulta = supabase.from('campaign_characters')
       .select('id,data,tipo,owner_uid')
@@ -3615,6 +3616,39 @@ async function ativarCampanhaCompartilhada(codigo, { enviarFichasLocais = true }
     if (personagemAberto) {
       const atualizado = campanhaCompartilhada.fichas.find(item => item.id === personagemAberto);
       if (atualizado) abrirFicha(atualizado.id);
+    }
+
+    // Lua é uma ficha NPC de campanha, separada dos registros do Arquivo da Mesa.
+    // Criar uma única vez para que apareça em Fichas > NPCs para o mestre.
+    if (papel === 'mestre' && !criandoLuaNPC &&
+        !campanhaCompartilhada.fichas.some(ficha => ficha.id === 'npc-lua-loja')) {
+      criandoLuaNPC = true;
+      try {
+        const lua = {
+          id: 'npc-lua-loja',
+          tipo: 'npc',
+          titulo: 'Lua',
+          classe: 'Comerciante · Proprietária da cafeteria',
+          classeBase: 'especialista',
+          origem: 'Comerciante',
+          nex: 5,
+          estagio: null,
+          regras: 'ordem-v1.3-adaptado',
+          historia: 'Lua é a proprietária de uma cafeteria. Reservada, observadora e sarcástica, reconhece clientes frequentes e memoriza rostos, horários e hábitos. Mantém uma loja com suprimentos úteis para investigadores.\n\nLOJA — CAFETERIA DA LUA\nCatálogo inicial: kit de investigação, lanterna compacta, pilhas extras, luvas descartáveis, gravador portátil, caderno de campo e kit de primeiros socorros. Preços e disponibilidade são definidos pelo mestre durante a sessão.\n\nFrase característica: “Vai querer o de sempre ou hoje pretende me surpreender?”',
+          habilidades: ['Memória excelente', 'Observação', 'Negociação discreta'],
+          imagem: '',
+          atributos: { agl: 1, for: 0, int: 2, pre: 2, vig: 1 },
+          pericias: Object.fromEntries(periciasRPG.map(([nome]) => [nome, 0])),
+          pv: 16, pe: 3, san: 16, defesa: 10,
+          pvAtual: 16, peAtual: 3, sanAtual: 16,
+          ownerUid: null
+        };
+        await salvarFichaCompartilhada(lua);
+      } catch (erro) {
+        console.error('Não foi possível criar a ficha NPC da Lua.', erro);
+      } finally {
+        criandoLuaNPC = false;
+      }
     }
   };
 
