@@ -1838,6 +1838,7 @@ function abrirFicha(idFicha) {
   });
   atualizarLimitesTreinamento(nexFicha(personagem));
 
+  atualizarCatalogoArmasInventario(personagem);
   mostrarInventario(personagem);
 
   $('ficha-historia').textContent =
@@ -2200,6 +2201,30 @@ function capacidadeInventario(personagem) {
 function unidadesInventario(personagem) {
   return (Array.isArray(personagem?.inventario) ? personagem.inventario : [])
     .reduce((total, item) => total + Math.max(1, Number(item?.quantidade) || 1), 0);
+}
+
+function atualizarCatalogoArmasInventario(personagem) {
+  const catalogo = $('inventario-catalogo');
+  if (!catalogo) return;
+  catalogo.querySelector('optgroup[data-armas-personagem]')?.remove();
+
+  const ataques = Array.isArray(personagem?.ataques) ? personagem.ataques : [];
+  if (!ataques.length) return;
+
+  const grupo = document.createElement('optgroup');
+  grupo.label = 'Armas e ataques deste investigador';
+  grupo.dataset.armasPersonagem = 'true';
+
+  ataques.forEach(ataque => {
+    const nome = String(ataque?.nome || '').trim();
+    if (!nome) return;
+    const opcao = document.createElement('option');
+    opcao.value = nome;
+    opcao.textContent = nome + (ataque.dano ? ' · ' + ataque.dano : '');
+    grupo.append(opcao);
+  });
+
+  if (grupo.children.length) catalogo.append(grupo);
 }
 
 function mostrarInventario(personagem) {
