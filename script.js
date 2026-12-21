@@ -5557,7 +5557,7 @@ $('logout-button').onclick = async () => {
 };
 
 /* Arquivo reutilizável: separado das telas e fichas originais. */
-import { iniciarPainel } from './painel-mestre.js?v=dt13';
+import { iniciarPainel } from './painel-mestre.js?v=dt14';
 import { iniciarBaseDaEquipe } from './campaign-base.js?v=3';
 import { iniciarEspacoInvestigacao } from './investigation-workspace.js';
 import { iniciarInvestigacaoInterativa, registroInterativo } from './investigacao-interativa.js?v=17';
