@@ -5487,39 +5487,61 @@ onAuthStateChanged(auth, async (usuario, eventoAuth) => {
     return;
   }
   if (aguardandoNovaSenha) return;
+
   if (usuario) {
-    migrarDadosLocaisFirebase(usuario);
+    // Mostra a área autenticada imediatamente. A restauração da campanha
+    // não deve impedir o acesso caso alguma consulta demore ou falhe.
+    mostrarTela('app');
     $('welcome-message').textContent =
       `Bem-vindo, ${usuario.displayName || 'Investigador'}. ` +
-      'Selecione uma área para começar.';
+      'Carregando seus dados da investigação...';
 
-    mostrarRegistros('personagens', 'lista-personagens');
-    mostrarRegistros('casos', 'lista-casos');
-    mostrarRegistros('anotacoes', 'lista-anotacoes');
-    mostrarCampanha();
-    mostrarRegistros('objetivos', 'lista-objetivos');
-    await restaurarCampanhaCompartilhada();
-    const resultadoConvite = await processarConvitePendente();
-    atualizarPainelMestre();
+    try {
+      migrarDadosLocaisFirebase(usuario);
+      mostrarRegistros('personagens', 'lista-personagens');
+      mostrarRegistros('casos', 'lista-casos');
+      mostrarRegistros('anotacoes', 'lista-anotacoes');
+      mostrarCampanha();
+      mostrarRegistros('objetivos', 'lista-objetivos');
 
-    voltarPainel();
-    mostrarTela('app');
-    if (resultadoConvite.tentou) {
-      abrirTela('tela-mestre');
-      selecionarAbaMestre('fichas');
-      if (resultadoConvite.entrou) selecionarVisaoMestre('jogadores');
+      await restaurarCampanhaCompartilhada();
+      const resultadoConvite = await processarConvitePendente();
+      atualizarPainelMestre();
+      voltarPainel();
+      mostrarTela('app');
+
+      $('welcome-message').textContent =
+        `Bem-vindo, ${usuario.displayName || 'Investigador'}. ` +
+        'Selecione uma área para começar.';
+
+      if (resultadoConvite?.tentou) {
+        abrirTela('tela-mestre');
+        selecionarAbaMestre('fichas');
+        if (resultadoConvite.entrou) selecionarVisaoMestre('jogadores');
+      }
+    } catch (erro) {
+      console.error('Acesso autenticado; falha ao restaurar dados da campanha:', erro);
+      // Mantém o usuário dentro da conta mesmo se uma área secundária falhar.
+      mostrarTela('app');
+      $('welcome-message').textContent =
+        'Você entrou na conta. Algumas informações da campanha não carregaram; atualize a página para tentar novamente.';
     }
   } else {
-    if (campanhaCompartilhada.pararEscuta) {
-      campanhaCompartilhada.pararEscuta();
+    mostrarTela('inicio');
+    try {
+      if (campanhaCompartilhada.pararEscuta) {
+        campanhaCompartilhada.pararEscuta();
+      }
+      campanhaCompartilhada = {
+        codigo: '',
+        papel: '',
+        fichas: [],
+        pararEscuta: null
+      };
+      voltarPainel();
+    } catch (erro) {
+      console.error('Falha ao limpar a tela após sair:', erro);
     }
-    campanhaCompartilhada = {
-      codigo: '',
-      papel: '',
-      fichas: [],
-      pararEscuta: null
-    };
-    voltarPainel();
     mostrarFormulario('login');
     mostrarTela('inicio');
   }
