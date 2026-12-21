@@ -2309,6 +2309,9 @@ $('inventario-catalogo').addEventListener('change', () => {
   if (selecionado) {
     $('item-nome').value = selecionado;
     $('item-quantidade').value = 1;
+    if (selecionado === 'Kit de investigação completo') {
+      $('item-observacoes').value = "Kit de investigação completo — conteúdo: lanterna; lanterna UV; lupa; câmera fotográfica; gravador de áudio; bloco de anotações; canetas; luvas descartáveis; sacos para coleta de evidências; etiquetas de identificação; pinça; fita métrica; kit de coleta de vestígios; máscara de proteção.";
+    }
   }
 });
 
