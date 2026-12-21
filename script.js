@@ -313,13 +313,28 @@ $('register-form').onsubmit = async e => {
 
 $('login-form').onsubmit = async e => {
   e.preventDefault();
+  $('auth-message').textContent = 'Verificando acesso...';
 
   try {
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: $('login-email').value.trim(),
       password: $('login-password').value
     });
     if (error) throw error;
+
+    // Não depende exclusivamente do evento assíncrono do listener:
+    // uma autenticação confirmada já abre a área interna.
+    if (data?.session?.user) {
+      const usuario = normalizarUsuarioSupabase(data.session.user);
+      auth.currentUser = usuario;
+      mostrarTela('app');
+      $('welcome-message').textContent =
+        `Bem-vindo, ${usuario.displayName || 'Investigador'}. Carregando seus dados da investigação...`;
+      $('auth-message').textContent = '';
+    } else {
+      $('auth-message').textContent =
+        'A sessão não foi criada. Confira se o e-mail foi confirmado e tente novamente.';
+    }
   } catch (erro) {
     $('auth-message').textContent = erroAuth(erro);
   }
