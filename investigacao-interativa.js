@@ -25,6 +25,8 @@ export function iniciarInvestigacaoInterativa({ banco, contexto }) {
   const editorContatos = formCelular.querySelector('[data-contact-editor]');
   const adicionarContato = formCelular.querySelector('[data-add-contact]');
   const celulares = painel.querySelector('[data-celulares]');
+  const buscaEnigmas = painel.querySelector('#riddle-search');
+  const contadorEnigmas = painel.querySelector('#riddle-visible-count');
   const status = painel.querySelector('[role="status"]');
   let registros = [];
   let codigoAtual = '';
@@ -396,10 +398,16 @@ export function iniciarInvestigacaoInterativa({ banco, contexto }) {
     celulares.replaceChildren();
     const todosEnigmas = visiveis.filter(item => item.id.startsWith('phone-device-'));
     const filtro = papel === 'mestre' && !previa ? document.getElementById('master-riddle-filter').value : 'todos';
-    const enigmasFiltrados = todosEnigmas.filter(item => filtro === 'todos' ||
-      (filtro === 'oculto' && !item.liberado) ||
-      (filtro === 'disponivel' && item.liberado && !item.conteudo) ||
-      (filtro === 'resolvido' && item.liberado && item.conteudo));
+    const termo = (buscaEnigmas?.value || '').trim().toLocaleLowerCase('pt-BR');
+    const enigmasFiltrados = todosEnigmas.filter(item => {
+      const combinaEstado = filtro === 'todos' ||
+        (filtro === 'oculto' && !item.liberado) ||
+        (filtro === 'disponivel' && item.liberado && !item.conteudo) ||
+        (filtro === 'resolvido' && item.liberado && item.conteudo);
+      const texto = [item.titulo, item.tipo, item.caso, item.dica].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
+      return combinaEstado && (!termo || texto.includes(termo));
+    });
+    if (contadorEnigmas) contadorEnigmas.textContent = enigmasFiltrados.length + (enigmasFiltrados.length === 1 ? ' desafio exibido' : ' desafios exibidos') + ' de ' + todosEnigmas.length;
     if (papel === 'mestre' && !previa) {
       document.getElementById('master-riddle-count').textContent = todosEnigmas.filter(item => !item.liberado).length + ' ocultos · ' +
         todosEnigmas.filter(item => item.liberado && !item.conteudo).length + ' disponíveis · ' +
@@ -898,6 +906,7 @@ export function iniciarInvestigacaoInterativa({ banco, contexto }) {
     categoria.disabled = mostrar;
     requestAnimationFrame(desenharLinhas);
   }
+  buscaEnigmas?.addEventListener('input', () => renderizar());
   categoria.onchange = () => {
     quadro.dataset.categoria = categoria.value;
     requestAnimationFrame(desenharLinhas);
