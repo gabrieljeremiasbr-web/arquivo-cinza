@@ -23,18 +23,24 @@ function normalizarUsuarioSupabase(usuario) {
   };
 }
 
+let sequenciaEventosAuth = 0;
 function onAuthStateChanged(_auth, callback) {
   const { data: { subscription } } = supabase.auth.onAuthStateChange((evento, sessao) => {
     const usuario = normalizarUsuarioSupabase(sessao?.user);
     auth.currentUser = usuario;
 
     // Atualizações silenciosas de token não são uma nova entrada/saída.
-    // Reprocessá-las restaurava a campanha e mandava o usuário de volta
-    // para a Central de Investigação mesmo enquanto navegava em outra tela.
     if (!['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'PASSWORD_RECOVERY'].includes(evento)) {
       return;
     }
-    queueMicrotask(() => callback(usuario, evento));
+
+    // Aguarda a biblioteca terminar o evento antes de consultar a campanha.
+    // Descarta callbacks antigos para uma sessão anterior não sobrescrever
+    // uma entrada que acabou de ser concluída.
+    const sequencia = ++sequenciaEventosAuth;
+    window.setTimeout(() => {
+      if (sequencia === sequenciaEventosAuth) callback(usuario, evento);
+    }, 0);
   });
   return () => subscription.unsubscribe();
 }
