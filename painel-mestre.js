@@ -41,6 +41,57 @@ export function iniciarPainel(api) {
   if(additions.length)localStorage.setItem(key(),JSON.stringify([...additions,...current]));
  }
  const role=()=>api.context().papel; const canEdit=()=>role()!=='jogador'&&!playerPreview;
+ let luaSeedStarted=false;
+ function criarLuaLoja(){
+  return {
+   id:'npc-lua-loja',
+   tipo:'Personagem',
+   titulo:'Lua — Proprietária da cafeteria',
+   caso:'NPC · Comércio',
+   texto:`LUA
+NPC · PROPRIETÁRIA DA CAFETERIA
+
+Aparência: cabelos longos vermelho-escuros presos em um coque volumoso e bagunçado. Usa camisa preta, calça escura, sapatos pretos e avental marrom com o símbolo de uma xícara.
+
+Personalidade: reservada, observadora, sarcástica e pouco comunicativa. Reconhece clientes frequentes e memoriza rostos, horários e hábitos. Não gosta de perguntas sobre sua vida.
+
+LOJA — CAFETERIA DA LUA
+Lua atende os clientes e também vende suprimentos úteis para investigadores. Os jogadores podem conversar com ela para consultar o estoque e negociar.
+
+CATÁLOGO INICIAL
+• Kit de investigação — conjunto básico para coleta e organização de evidências.
+• Lanterna compacta — iluminação para locais escuros.
+• Pilhas extras — reposição para lanternas e equipamentos.
+• Luvas descartáveis — proteção durante a análise de objetos.
+• Gravador portátil — registro de conversas e depoimentos.
+• Caderno de campo — anotações, mapas e observações.
+• Kit de primeiros socorros — cuidados básicos para ferimentos leves.
+
+Preços e disponibilidade: definidos pelo mestre durante a sessão. O catálogo é uma referência inicial e pode ser editado no registro da Lua.
+
+Frase característica: "Vai querer o de sempre ou hoje pretende me surpreender?"`,
+   habilidades:'Memória excelente; observação; negociação discreta.',
+   atributos:'INT 2, PRE 2, AGI 1, VIG 1, FOR 0',
+   defesa:10,
+   dificuldade:15,
+   liberado:true
+  };
+ }
+ async function garantirLuaNaCampanha(){
+  if(role()!=='mestre'||luaSeedStarted)return;
+  if(rows.some(r=>r.id==='npc-lua-loja'))return;
+  luaSeedStarted=true;
+  const record=criarLuaLoja();
+  try{
+   if(api.context().codigo){await api.save(record);}
+   else{
+    const current=read();
+    if(!current.some(r=>r.id===record.id)){current.unshift(record);localStorage.setItem(key(),JSON.stringify(current));}
+    rows=read();render();
+   }
+   msg('Lua foi adicionada ao arquivo como NPC com sua loja liberada aos jogadores.');
+  }catch(error){luaSeedStarted=false;msg('Não foi possível cadastrar Lua na campanha. Verifique a conexão e tente novamente.');}
+ }
  const masterMount=document.getElementById('master-panel-arquivo'),playerMount=document.getElementById('player-investigation-area');
  function mountForRole(){const target=role()==='jogador'?playerMount:masterMount;if(target&&root.parentElement!==target)target.append(root)}
  const msg=t=>status.textContent=t;
@@ -145,6 +196,6 @@ export function iniciarPainel(api) {
  add.onclick=()=>editor(activeSection==='clues'?{tipo:'Pista',liberado:false}:{});preview.onclick=()=>{playerPreview=!playerPreview;render()};[search,category,visibility].forEach(n=>n.addEventListener('input',render));
  masterMount?.append(root);
  const entry=el('button','◈ Arquivo da mesa','outline');entry.type='button';entry.onclick=()=>{api.open();if(role()==='jogador')document.getElementById('master-view-tab-players')?.click();else document.getElementById('master-tab-arquivo')?.click();root.scrollIntoView({behavior:'smooth'})};entry.className='menu-card';document.querySelector('#painel-principal .dashboard-tools .menu').append(entry);
- async function sync(){const c=api.context();entry.textContent=c.papel==='jogador'?'♙ Investigações liberadas':'◈ Arquivo da mesa';const next=[c.uid,c.codigo,c.papel].join(':');if(context===next)return;context=next;stop?.();stop=null;rows=[];playerPreview=false;if(c.papel!=='jogador')ensureGabrielClues();if(!c.uid){history=[];drawHistory();render();return}try{history=JSON.parse(localStorage.getItem(api.localKey('arquivo-rolagens'))||'[]')}catch{history=[]}drawHistory();if(!c.uid){render();return}if(!c.codigo){rows=read();msg('Modo rascunho privado · salvo neste navegador. Para jogar em grupo, conecte uma campanha em Configuração.');render();return}msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre':'Jogador'} · conectando…`);render();stop=api.subscribe(c,items=>{if(context!==next)return;rows=items;msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre · escolha o que liberar':'Jogador · somente conteúdo liberado'}`);render()},()=>msg('Arquivo compartilhado indisponível. As regras do Firestore precisam permitir esta coleção; nenhum conteúdo reservado foi carregado.'));}
+ async function sync(){const c=api.context();entry.textContent=c.papel==='jogador'?'♙ Investigações liberadas':'◈ Arquivo da mesa';const next=[c.uid,c.codigo,c.papel].join(':');if(context===next)return;context=next;stop?.();stop=null;rows=[];playerPreview=false;if(c.papel!=='jogador')ensureGabrielClues();if(!c.uid){history=[];drawHistory();render();return}try{history=JSON.parse(localStorage.getItem(api.localKey('arquivo-rolagens'))||'[]')}catch{history=[]}drawHistory();if(!c.uid){render();return}if(!c.codigo){rows=read();msg('Modo rascunho privado · salvo neste navegador. Para jogar em grupo, conecte uma campanha em Configuração.');render();return}msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre':'Jogador'} · conectando…`);render();stop=api.subscribe(c,items=>{if(context!==next)return;rows=items;render();if(c.papel==='mestre')garantirLuaNaCampanha();msg(`Campanha ${c.codigo} · ${c.papel==='mestre'?'Mestre · escolha o que liberar':'Jogador · somente conteúdo liberado'}`);},()=>msg('Arquivo compartilhado indisponível. As regras do Firestore precisam permitir esta coleção; nenhum conteúdo reservado foi carregado.'));}
  return {sync, records: () => rows.filter(r => role() !== 'jogador' || r.liberado).map(r => ({...r})), playerRecords: () => rows.filter(r => r.liberado).map(({testeMestre,...r}) => ({...r}))};
 }
